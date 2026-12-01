@@ -50,7 +50,13 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tail -80
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace > build.log 2>&1 || {
+            echo "::error::gradle build failed"
+            grep -E "^e: |error:|FAILURE|What went wrong|Caused by" build.log | head -120
+            tail -60 build.log
+            exit 1
+          }
+          tail -20 build.log
 
       - name: Locate APK
         id: apk
