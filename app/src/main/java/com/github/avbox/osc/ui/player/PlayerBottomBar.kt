@@ -348,7 +348,7 @@ private fun PlayerInfoPill(modifier: Modifier = Modifier, content: @Composable R
             .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
             .padding(
                 horizontal = playerDim(R.dimen.vs_12),
-                vertical = playerDim(R.dimen.vs_6),
+                vertical = playerDim(R.dimen.vs_5),
             ),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
