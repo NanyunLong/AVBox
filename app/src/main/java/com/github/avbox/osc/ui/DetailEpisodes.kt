@@ -145,11 +145,13 @@ internal fun EpisodeRow(
                         val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                 as android.content.ClipboardManager
                         cm.setPrimaryClip(android.content.ClipData.newPlainText("直链", link.toClipboardText()))
-                        android.widget.Toast.makeText(
-                            context,
-                            if (link.headers.isEmpty()) "直链已复制" else "直链与请求头已复制",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        val msg = when {
+                            link.decrypted && link.headers.isNotEmpty() -> "已解密，直链与请求头已复制"
+                            link.decrypted -> "已解密并复制直链"
+                            link.headers.isNotEmpty() -> "直链与请求头已复制"
+                            else -> "直链已复制"
+                        }
+                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                     }
                 },
             )
