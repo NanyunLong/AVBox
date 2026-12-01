@@ -35,7 +35,10 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForeground(NOTIFY_ID, buildNotification(0, true, "准备下载"))
+        // Android 14+ 要求 5 秒内完成 startForeground，先挂占位通知再起协程
+        runCatching {
+            startForeground(NOTIFY_ID, buildNotification(0, true, "准备下载"))
+        }.onFailure { AppLog.e("DownloadService", it) }
         watcher = scope.launch { watch() }
     }
 
@@ -44,10 +47,14 @@ class DownloadService : Service() {
             val active = tasks.filter {
                 it.state == TaskState.RUNNING || it.state == TaskState.QUEUED
             }
-            if (active.isEmpty() && tasks.none { it.state == TaskState.PAUSED }) {
-                notify(buildNotification(100, false, "缓存已完成"))
-                delay(1200)
-                stopSelf()
+            if (active.isEmpty()) {
+                if (tasks.any { it.state == TaskState.PAUSED }) {
+                    notify(buildNotification(0, false, "已暂停 ${tasks.count { it.state == TaskState.PAUSED }} 集"))
+                } else {
+                    notify(buildNotification(100, false, "缓存已完成"))
+                    delay(1500)
+                    stopSelf()
+                }
                 return@collectLatest
             }
             val totalDone = active.sumOf { it.doneBytes }
