@@ -63,7 +63,7 @@ object OfflineStore {
         if (!file.exists()) return
         runCatching {
             val type = object : TypeToken<List<DownloadTask>>() {}.type
-            val list: List<DownloadTask> = gson.fromJson(file.readText(), type).orEmpty()
+            val list: List<DownloadTask> = gson.fromJson<List<DownloadTask>>(file.readText(), type).orEmpty()
             list.forEach { task ->
                 val normalized = when (task.state) {
                     TaskState.RUNNING, TaskState.QUEUED -> task.copy(state = TaskState.PAUSED, speedBps = 0)
