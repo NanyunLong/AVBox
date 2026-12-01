@@ -8,8 +8,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -246,27 +244,7 @@ class SegmentedDownloader(
         }
     }
 
-    private fun probeTotalBytes(task: DownloadTask): Long {
-        val conn = openConnection(task, true)
-        return try {
-            val len = conn.contentLengthLong
-            if (len > 0) len
-            else conn.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: -1L
-        } finally {
-            runCatching { conn.disconnect() }
-        }
-    }
-
-    private fun openConnection(task: DownloadTask, head: Boolean): HttpURLConnection {
-        val conn = URL(task.url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        conn.instanceFollowRedirects = true
-        conn.requestMethod = if (head) "HEAD" else "GET"
-        task.headers.forEach { (k, v) -> runCatching { conn.setRequestProperty(k, v) } }
-        conn.setRequestProperty("Accept-Encoding", "identity")
-        return conn
-    }
+    private fun probeTotalBytes(task: DownloadTask): Long = HttpFetch.contentLength(task.url, task.headers)
 
     private fun fetchSegment(
         task: DownloadTask,
@@ -283,12 +261,9 @@ class SegmentedDownloader(
         }
         val from = seg.start + already
         if (from > seg.end) return
-        val conn = openConnection(task, false)
-        conn.setRequestProperty("Range", "bytes=$from-${seg.end}")
-        try {
-            val code = conn.responseCode
-            if (code != 206 && code != 200) error("http $code")
-            conn.inputStream.use { input ->
+        HttpFetch.range(task.url, from, seg.end, task.headers).use { resp ->
+            if (resp.code != 206 && resp.code != 200) error("http ${resp.code}")
+            resp.body?.byteStream()?.use { input ->
                 val buf = ByteArray(BUFFER)
                 var pos = from
                 while (true) {
@@ -303,8 +278,6 @@ class SegmentedDownloader(
                     onDelta(n.toLong())
                 }
             }
-        } finally {
-            runCatching { conn.disconnect() }
         }
     }
 
@@ -315,9 +288,9 @@ class SegmentedDownloader(
         cancel: AtomicBoolean,
         onDelta: (Long) -> Unit,
     ) {
-        val conn = openConnection(task, false)
-        try {
-            conn.inputStream.use { input ->
+        HttpFetch.range(task.url, 0L, null, task.headers).use { resp ->
+            if (!resp.isSuccessful) error("http ${resp.code}")
+            resp.body?.byteStream()?.use { input ->
                 val buf = ByteArray(BUFFER)
                 var pos = 0L
                 while (true) {
@@ -332,8 +305,6 @@ class SegmentedDownloader(
                     onDelta(n.toLong())
                 }
             }
-        } finally {
-            runCatching { conn.disconnect() }
         }
     }
 
