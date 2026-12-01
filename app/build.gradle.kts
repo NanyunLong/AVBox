@@ -16,8 +16,8 @@ android {
         applicationId = "com.taobox.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 100
-        versionName = "1.4.0"
+        versionCode = 200
+        versionName = "2.0.0"
         multiDexEnabled = true
         ndk {
             abiFilters += setOf("arm64-v8a")
