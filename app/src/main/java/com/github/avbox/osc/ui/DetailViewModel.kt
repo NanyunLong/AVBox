@@ -810,8 +810,12 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         val sources = ApiConfig.get().getSourceBeanList()
             .filter { it.isSearchable() && it.key != sourceKey }
             .sortedBy { it.key != home.key }
+        AppLog.i("echo-src-search start: title=$title sources=${sources.size}")
         _sourcesSearching.value = sources.isNotEmpty()
-        if (sources.isEmpty()) return
+        if (sources.isEmpty()) {
+            AppLog.i("echo-src-search no searchable sources")
+            return
+        }
         searchJob = viewModelScope.launch {
             try {
                 // 整体兜底超时：无论单个源卡多久，到点必须收尾，否则一直「寻找片源中」
@@ -865,6 +869,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                     && !usedSourceKeys.contains(it.sourceKey)
                     && it.sourceKey != sourceKey
         }.filter { candidateKeys.add(candidateKey(it)) }
+        AppLog.i("echo-src-search hit ${info.sourceKey}: total=${videos.size} fresh=${fresh.size} title=${searchTitle}")
         if (fresh.isNotEmpty()) {
             synchronized(fallbackCandidates) { fallbackCandidates.addAll(fresh) }
             publishSourceChips()
@@ -1158,6 +1163,35 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             if (queued.isNotEmpty()) count++
         }
         return count
+    }
+
+    /**
+     * 缓存前先独立解析每集的真实地址，成功一集入队一集。
+     * 播放器解析过的地址一次一签，直接拿来下载会 403，所以必须单独解析。
+     */
+    fun cacheEpisodesResolved(positions: Collection<Int>, onDone: (ok: Int, fail: Int) -> Unit) {
+        val info = vodInfo ?: return
+        val list = info.seriesMap?.get(info.playFlag) ?: return
+        val name = info.name ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            var ok = 0
+            var fail = 0
+            positions.forEach { idx ->
+                val series = list.getOrNull(idx) ?: return@forEach
+                val epName = series.name ?: (idx + 1).toString()
+                val resolved = runCatching {
+                    com.github.avbox.osc.player.DirectLinkResolver.resolve(info, info.playFlag, idx)
+                }.getOrNull()
+                if (resolved == null) {
+                    fail++
+                    AppLog.i("echo-cache resolve failed: $name / $epName")
+                } else {
+                    val queued = OfflineStore.enqueue(name, epName, resolved.url, resolved.headers)
+                    if (queued.isNotEmpty()) ok++ else fail++
+                }
+            }
+            withContext(Dispatchers.Main) { onDone(ok, fail) }
+        }
     }
 
     fun isCached(position: Int): Boolean {
