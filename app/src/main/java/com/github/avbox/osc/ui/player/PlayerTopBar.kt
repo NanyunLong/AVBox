@@ -183,8 +183,9 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
                         .height(playerDim(R.dimen.vs_140))
                         .background(
                             Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.65f),
-                                0.45f to Color.Black.copy(alpha = 0.28f),
+                                0f to Color.Black.copy(alpha = 0.78f),
+                                0.35f to Color.Black.copy(alpha = 0.4f),
+                                0.75f to Color.Black.copy(alpha = 0.12f),
                                 1f to Color.Transparent,
                             )
                         )

@@ -11,7 +11,7 @@
     <string name="home_load_partial_timeout">部分內容載入超時，可下拉重新整理重試</string>
     <string name="toast_network_error">網絡錯誤</string>
     <string name="thunder_error_network_refused">拒絕的網絡連接</string>
-    <string name="settings_about_disclaimer">本軟件僅提供聚合展示功能，所有資源均來自互聯網，軟件不參與任何內建、製作、上傳、儲存、下載等內容，也不接受任何捐贈、打賞、付費等謀利行為，軟件僅供開源學習參考，請於安裝後24小時內刪除。\n\n打包分發請保留出處\nhttps://github.com/CatVodTVOfficial/TVBoxOSC\nhttps://github.com/q215613905/TVBoxOS</string>
+    <string name="settings_about_disclaimer">本軟件僅提供聚合展示功能，所有資源均來自互聯網，軟件不參與任何內建、製作、上傳、儲存、下載等內容，也不接受任何捐贈、打賞、付費等謀利行為，軟件僅供開源學習參考，請於安裝後24小時內刪除。\n\n打包分發請保留出處\nhttps://github.com/CatVodTVOfficial/TVBoxOSC\nhttps://github.com/q215613905/TVBoxOS\n\nhttps://github.com/NanyunLong/AVBox\n基於 XiaochangXu/AVBox 二次開發\nhttps://github.com/XiaochangXu/AVBox</string>
     <string name="preload_play_cache">邊播邊緩存</string>
     <string name="preload_cache_size">緩存容量</string>
     <string name="settings_clear_cache">清除緩存</string>

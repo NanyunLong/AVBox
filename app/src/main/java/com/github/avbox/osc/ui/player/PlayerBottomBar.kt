@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,7 +62,7 @@ private const val SEEK_STEP_MS = 10_000L
 
 private val PreviewPlayPauseBox = 40.dp
 
-private val SeekTrackHeight = 5.dp
+private val SeekTrackHeight = 4.dp
 
 private val SeekThumbRadius = 6.dp
 
@@ -89,8 +91,9 @@ fun PlayerBottomBar(
             .background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    0.5f to Color.Black.copy(alpha = 0.35f),
-                    1f to Color.Black.copy(alpha = 0.7f),
+                    0.35f to Color.Black.copy(alpha = 0.22f),
+                    0.75f to Color.Black.copy(alpha = 0.55f),
+                    1f to Color.Black.copy(alpha = 0.82f),
                 )
             )
             .padding(start = edge, end = edge, top = 10.dp, bottom = bottomPad)
@@ -195,7 +198,7 @@ fun PlayerBottomBar(
     }
 }
 
-internal const val OVERLAY_PILL_ALPHA = 0.2f
+internal const val OVERLAY_PILL_ALPHA = 0.16f
 
 @Composable
 private fun PlayerActionRow(
@@ -262,14 +265,31 @@ private fun PlayerTransportRow(
                 iconSize = sideIcon,
                 onClick = { actions.onSeekRelative(-SEEK_STEP_MS) },
             )
-            TransportButton(
-                iconRes = if (playing) R.drawable.player_ic_pause else R.drawable.player_ic_play,
-                contentDescription = stringResource(if (playing) R.string.common_pause else R.string.common_play),
-                box = box,
-                iconSize = box,
-                testTag = TRANSPORT_PLAY_PAUSE_TAG,
-                onClick = actions::onPlayPauseClicked,
-            )
+            Box(
+                Modifier.size(box),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(box * 0.86f)
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(
+                            if (playing) R.drawable.player_ic_pause else R.drawable.player_ic_play
+                        ),
+                        contentDescription = stringResource(
+                            if (playing) R.string.common_pause else R.string.common_play
+                        ),
+                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
+                        modifier = Modifier
+                            .size(box * 0.5f)
+                            .testTag(TRANSPORT_PLAY_PAUSE_TAG)
+                            .playerPressEffect(onTap = actions::onPlayPauseClicked),
+                    )
+                }
+            }
             TransportButton(
                 iconRes = R.drawable.player_ic_forward_10,
                 contentDescription = stringResource(R.string.player_seek_forward),
@@ -311,6 +331,7 @@ private fun TransportButton(
         Image(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
+            colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.92f)),
             modifier = Modifier
                 .size(iconSize)
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
@@ -324,9 +345,10 @@ private fun PlayerInfoPill(modifier: Modifier = Modifier, content: @Composable R
     Row(
         modifier
             .background(Color.Black.copy(alpha = OVERLAY_PILL_ALPHA), RoundedCornerShape(50))
+            .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
             .padding(
-                horizontal = playerDim(R.dimen.vs_10),
-                vertical = playerDim(R.dimen.vs_5),
+                horizontal = playerDim(R.dimen.vs_12),
+                vertical = playerDim(R.dimen.vs_6),
             ),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -391,6 +413,7 @@ private fun PlayerSeekRow(
     var draggingLocal by remember { mutableStateOf(false) }
     var dragProgress by remember { mutableStateOf(0f) }
 
+    val accent = MaterialTheme.colorScheme.primary
     val thumbActive = draggingLocal || state.dragging
     val density = LocalDensity.current
     val thumbRadiusDp = animateFloatAsState(
@@ -483,14 +506,14 @@ private fun PlayerSeekRow(
         val centerY = size.height / 2
         val corner = CornerRadius(trackHeight / 2)
         drawRoundRect(
-            color = Color(0x4DFFFFFF),
+            color = Color(0x33FFFFFF),
             topLeft = Offset(0f, centerY - trackHeight / 2),
             size = androidx.compose.ui.geometry.Size(size.width, trackHeight),
             cornerRadius = corner,
         )
         if (buffered > 0f) {
             drawRoundRect(
-                color = Color(0x66FFFFFF),
+                color = Color(0x5CFFFFFF),
                 topLeft = Offset(0f, centerY - trackHeight / 2),
                 size = androidx.compose.ui.geometry.Size(size.width * (buffered / SEEK_MAX), trackHeight),
                 cornerRadius = corner,
@@ -498,7 +521,7 @@ private fun PlayerSeekRow(
         }
         if (progress > 0f) {
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.95f),
+                color = accent,
                 topLeft = Offset(0f, centerY - trackHeight / 2),
                 size = androidx.compose.ui.geometry.Size(size.width * (progress / SEEK_MAX), trackHeight),
                 cornerRadius = corner,
@@ -506,12 +529,8 @@ private fun PlayerSeekRow(
         }
         val thumbRadius = thumbRadiusPx
         val thumbCenter = Offset(size.width * (progress / SEEK_MAX), centerY)
+        // 拇指外发光，拖动时更醒目
+        drawCircle(accent.copy(alpha = 0.28f), radius = thumbRadius * 2.1f, center = thumbCenter)
         drawCircle(Color.White, radius = thumbRadius, center = thumbCenter)
-        drawCircle(
-            Color.White.copy(alpha = 0.55f),
-            radius = thumbRadius,
-            center = thumbCenter,
-            style = Stroke(width = 2.dp.toPx()),
-        )
     }
 }
