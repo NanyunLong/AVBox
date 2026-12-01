@@ -54,7 +54,8 @@ class DanmakuApi {
         }
 
         private val TAG = DanmakuApi::class.java.simpleName
-        private const val BUILTIN_API = "https://logvardanmu.konfan.cn/87654321"
+        // 旧内置接口 logvardanmu.konfan.cn 已失效（返回 Not found），换用同一 API 规范的可用节点
+        private const val BUILTIN_API = "https://danmaku-api.vercel.app"
         private val BUILTIN_TIMEOUT = TimeUnit.SECONDS.toMillis(20)
         private const val BUILTIN_MAX_RETRY = 2
         private const val EPISODE_QUERY_NUMBER = 0
@@ -556,16 +557,12 @@ class DanmakuApi {
 
         private fun extractNumber(text: String?): Int {
             if (text.isNullOrEmpty()) return -1
-            val builder = StringBuilder()
-            for (i in 0 until text.length) {
-                val ch = text[i]
-                if (ch.isDigit()) builder.append(ch)
-            }
-            if (builder.length == 0) return -1
-            try {
-                return builder.toString().toInt()
+            // 只取第一段连续数字：「第165集 1080P」应当得到 165 而不是 1651080
+            val match = Regex("\\d+").find(text) ?: return -1
+            return try {
+                match.value.toInt()
             } catch (th: Throwable) {
-                return -1
+                -1
             }
         }
 
