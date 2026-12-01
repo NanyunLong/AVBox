@@ -11,6 +11,7 @@ import com.github.avbox.osc.bean.AbsXml
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.AppGraph
+import com.github.avbox.osc.download.OfflineStore
 import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.HistoryWriter
 import com.github.avbox.osc.data.VodFollow
