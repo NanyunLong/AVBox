@@ -235,7 +235,7 @@ fun RecordsPage(
             AnimatedContent(
                 targetState = mode,
                 transitionSpec = {
-                    val toRight = targetState.ordinal > currentState.ordinal
+                    val toRight = targetState.ordinal > initialState.ordinal
                     (
                         slideInHorizontally(spring(stiffness = Spring.StiffnessMedium)) { full ->
                             if (toRight) full / 4 else -full / 4
