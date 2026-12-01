@@ -1,5 +1,9 @@
 package com.github.avbox.osc.player.engine
 
+// 首帧与恢复门槛：比 media3 默认 2500/5000 更低，起播更快
+private const val BUFFER_FOR_PLAYBACK_MS = 800
+private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
+
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -79,10 +83,6 @@ class PlayerEngine(
 
     private val appContext: Context = context.applicationContext
 
-    private companion object {
-        const val BUFFER_FOR_PLAYBACK_MS = 800
-        const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
-    }
 
     val mediaSources = MediaSources(appContext, config.okHttpClient)
 

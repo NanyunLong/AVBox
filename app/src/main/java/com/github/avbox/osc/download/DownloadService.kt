@@ -35,7 +35,7 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForeground(NOTIFY_ID, buildNotification(0, 0, "准备下载"))
+        startForeground(NOTIFY_ID, buildNotification(0, true, "准备下载"))
         watcher = scope.launch { watch() }
     }
 
@@ -45,7 +45,7 @@ class DownloadService : Service() {
                 it.state == TaskState.RUNNING || it.state == TaskState.QUEUED
             }
             if (active.isEmpty()) {
-                notify(buildNotification(0, 0, "缓存已完成"))
+                notify(buildNotification(100, false, "缓存已完成"))
                 delay(1200)
                 stopSelf()
                 return@collectLatest
@@ -61,7 +61,7 @@ class DownloadService : Service() {
                 }
             }
             val progress = if (totalAll > 0) (totalDone * 100 / totalAll).toInt() else 0
-            notify(buildNotification(progress, totalAll > 0, text))
+            notify(buildNotification(progress, totalAll <= 0, text))
         }
     }
 
@@ -110,6 +110,20 @@ class DownloadService : Service() {
         scope.cancel()
         super.onDestroy()
     }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes <= 0) return "0 B"
+        val units = arrayOf("B", "KB", "MB", "GB")
+        var v = bytes.toDouble()
+        var i = 0
+        while (v >= 1024 && i < units.lastIndex) {
+            v /= 1024
+            i++
+        }
+        return String.format("%.1f %s", v, units[i])
+    }
+
+    private fun formatSpeed(bps: Long): String = formatBytes(bps) + "/s"
 
     companion object {
         private const val CHANNEL_ID = "taobox_download"
