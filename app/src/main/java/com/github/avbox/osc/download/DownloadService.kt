@@ -75,6 +75,12 @@ class DownloadService : Service() {
     private fun notify(n: Notification) {
         runCatching {
             val mgr = getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !mgr.areNotificationsEnabled()
+            ) {
+                AppLog.i("DownloadService: notifications disabled, skip update")
+                return
+            }
             mgr?.notify(NOTIFY_ID, n)
         }.onFailure { AppLog.e("DownloadService", it) }
     }
@@ -137,6 +143,15 @@ class DownloadService : Service() {
         private const val NOTIFY_ID = 0x7A00
 
         fun start(context: Context) {
+            // Android 13+ 没授通知权限时前台服务通知不可见，先引导授权
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val mgr = context.getSystemService(NotificationManager::class.java)
+                    if (mgr != null && !mgr.areNotificationsEnabled()) {
+                        com.github.avbox.osc.util.PermissionHelper.requestNotificationIfNeeded(context)
+                    }
+                }
+            }.onFailure { AppLog.e("DownloadService", it) }
             runCatching {
                 val intent = Intent(context, DownloadService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
