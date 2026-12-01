@@ -80,6 +80,8 @@ internal fun EpisodeRow(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var showCacheDialog by remember { mutableStateOf(false) }
+    var resolvingLink by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     if (showCacheDialog) {
         CacheEpisodeDialog(
             info = info,
@@ -89,12 +91,18 @@ internal fun EpisodeRow(
             onDismiss = { showCacheDialog = false },
             onConfirm = { list ->
                 showCacheDialog = false
-                val n = vm.cacheEpisodes(list)
-                android.widget.Toast.makeText(
-                    context,
-                    if (n > 0) "已加入缓存队列 $n 集" else "没有可缓存的地址",
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                android.widget.Toast.makeText(context, "正在解析 ${list.size} 集…", android.widget.Toast.LENGTH_SHORT).show()
+                vm.cacheEpisodesResolved(list) { ok, fail ->
+                    android.widget.Toast.makeText(
+                        context,
+                        when {
+                            ok > 0 && fail > 0 -> "已缓存 $ok 集，$fail 集解析失败"
+                            ok > 0 -> "已加入缓存队列 $ok 集"
+                            else -> "解析失败，该源可能不支持缓存"
+                        },
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                }
             },
         )
     }
@@ -138,20 +146,24 @@ internal fun EpisodeRow(
                 iconRes = R.drawable.ic_detail_link,
                 text = "直链",
                 onClick = {
-                    val link = DirectLink.currentEpisode(info)
-                    if (link == null) {
-                        android.widget.Toast.makeText(context, "当前集没有可用地址", android.widget.Toast.LENGTH_SHORT).show()
-                    } else {
-                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                as android.content.ClipboardManager
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("直链", link.toClipboardText()))
-                        val msg = when {
-                            link.decrypted && link.headers.isNotEmpty() -> "已解密，直链与请求头已复制"
-                            link.decrypted -> "已解密并复制直链"
-                            link.headers.isNotEmpty() -> "直链与请求头已复制"
-                            else -> "直链已复制"
+                    if (resolvingLink) {
+                        android.widget.Toast.makeText(context, "正在解析，请稍候", android.widget.Toast.LENGTH_SHORT).show()
+                        return@PillAction
+                    }
+                    resolvingLink = true
+                    android.widget.Toast.makeText(context, "正在解析直链…", android.widget.Toast.LENGTH_SHORT).show()
+                    scope.launch {
+                        val link = DirectLink.resolveCurrent(vm.vodInfo)
+                        resolvingLink = false
+                        if (link == null) {
+                            android.widget.Toast.makeText(context, "解析失败，该源可能不支持直链", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                    as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("直链", link.toClipboardText()))
+                            val msg = if (link.headers.isEmpty()) "直链已复制" else "直链与请求头已复制"
+                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                         }
-                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                     }
                 },
             )
@@ -212,12 +224,14 @@ internal fun EpisodeRow(
                         onClick = { vm.onEpisodeClick(index) },
                         modifier = Modifier.fillParentMaxWidth(),
                         onLongClick = {
-                            val n = vm.cacheEpisodes(listOf(index))
-                            android.widget.Toast.makeText(
-                                context,
-                                if (n > 0) "已缓存：${ep.name ?: (index + 1)}" else "该集暂无可缓存地址",
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                            android.widget.Toast.makeText(context, "正在解析…", android.widget.Toast.LENGTH_SHORT).show()
+                            vm.cacheEpisodesResolved(listOf(index)) { ok, _ ->
+                                android.widget.Toast.makeText(
+                                    context,
+                                    if (ok > 0) "已缓存：${ep.name ?: (index + 1)}" else "解析失败，该源可能不支持缓存",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         },
                     )
                 }
