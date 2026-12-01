@@ -13,11 +13,11 @@ android {
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
-        applicationId = "com.github.avbox.osc"
+        applicationId = "com.taobox.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 34
-        versionName = "1.3.0"
+        versionCode = 100
+        versionName = "1.4.0"
         multiDexEnabled = true
         ndk {
             abiFilters += setOf("arm64-v8a")
