@@ -211,20 +211,23 @@ object OfflineStore {
         }
     }
 
-    private suspend fun runTask(d: SegmentedDownloader, task: DownloadTask) {
-        val hls = HlsDownloader(task.headers)
+    private suspend fun runTask(d: SegmentedDownloader, source: DownloadTask) {
+        val hls = HlsDownloader(source.headers)
         // 扩展名不可信：先看 URL，再实际探测内容是不是 m3u8
-        val treatAsHls = hls.isHls(task.url) || runCatching { hls.probeIsPlaylist(task.url) }.getOrDefault(false)
+        val treatAsHls = hls.isHls(source.url) ||
+            runCatching { hls.probeIsPlaylist(source.url) }.getOrDefault(false)
         if (treatAsHls) {
             // HLS 产物是 TS 流，文件名必须是 .ts
-            val tsName = task.fileName.substringBeforeLast('.') + ".ts"
-            if (tsName != task.fileName) {
-                d.put(task.copy(fileName = tsName))
-                task = task.copy(fileName = tsName)
+            val tsName = source.fileName.substringBeforeLast('.') + ".ts"
+            val task = if (tsName != source.fileName) {
+                d.put(source.copy(fileName = tsName))
+                source.copy(fileName = tsName)
+            } else {
+                source
             }
             downloadHls(d, task, hls)
         } else {
-            d.run(task.key)
+            d.run(source.key)
         }
     }
 
