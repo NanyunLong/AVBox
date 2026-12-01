@@ -102,6 +102,14 @@ fun PlayerOverlay(
             PlayerInfoOsd(state, actions, maxWidth)
         }
         PlayerSpeedBoostHint(state)
+        if (!state.locked && state.playState != com.github.avbox.osc.player.core.PlayState.IDLE) {
+            BoxScopeIntroSkip(
+                positionMs = state.position.toLong(),
+                durationMs = state.duration.toLong(),
+                title = state.title,
+                onSeekRelative = actions::onSeekRelative,
+            )
+        }
 
         state.selectDialog?.let { dialogState ->
             PlayerSelectDialog(
