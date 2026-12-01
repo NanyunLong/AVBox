@@ -813,27 +813,39 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         _sourcesSearching.value = sources.isNotEmpty()
         if (sources.isEmpty()) return
         searchJob = viewModelScope.launch {
-            coroutineScope {
-                sources.map { bean ->
-                    async {
-                        semaphore.withPermit {
-                            val done = CompletableDeferred<Unit>()
-                            pendingSearchDone.put(bean.key.orEmpty(), done)?.complete(Unit)
-                            try {
-                                withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
-                                    searchCaller.getSearch(bean.key, title, tokenStr)
-                                    done.await()
+            try {
+                coroutineScope {
+                    sources.map { bean ->
+                        async {
+                            semaphore.withPermit {
+                                val done = CompletableDeferred<Unit>()
+                                pendingSearchDone.put(bean.key.orEmpty(), done)?.complete(Unit)
+                                try {
+                                    withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                                        // 单源失败不能拖垮整体，否则永远停在「寻找片源中」
+                                        runCatching { searchCaller.getSearch(bean.key, title, tokenStr) }
+                                        done.await()
+                                    }
+                                } catch (c: kotlinx.coroutines.CancellationException) {
+                                    throw c
+                                } catch (t: Throwable) {
+                                    AppLog.e("DetailViewModel", t)
+                                } finally {
+                                    pendingSearchDone.remove(bean.key)
                                 }
-                            } finally {
-                                pendingSearchDone.remove(bean.key)
                             }
                         }
-                    }
-                }.awaitAll()
-            }
-            if (tokenStr == currentTokenStr()) {
-                _sourcesSearching.value = false
-                if (fallbackActive && fallbackAutoSwitch && !fallbackLoadingCandidate) loadNextFallbackCandidate()
+                    }.awaitAll()
+                }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                AppLog.e("DetailViewModel", t)
+            } finally {
+                if (tokenStr == currentTokenStr()) {
+                    _sourcesSearching.value = false
+                    if (fallbackActive && fallbackAutoSwitch && !fallbackLoadingCandidate) loadNextFallbackCandidate()
+                }
             }
         }
     }
