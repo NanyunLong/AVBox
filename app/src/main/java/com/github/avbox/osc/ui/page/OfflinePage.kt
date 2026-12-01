@@ -56,7 +56,8 @@ fun OfflinePage(contentPadding: PaddingValues, onPlay: (OfflineEpisode) -> Unit)
     val episodes by OfflineStore.episodes.collectAsStateWithLifecycle()
     val tasks by OfflineStore.tasks.collectAsStateWithLifecycle()
     val active = tasks.filter {
-        it.state == TaskState.RUNNING || it.state == TaskState.QUEUED || it.state == TaskState.PAUSED
+        it.state == TaskState.RUNNING || it.state == TaskState.QUEUED ||
+            it.state == TaskState.PAUSED || it.state == TaskState.FAILED
     }
     val grouped = episodes.groupBy { it.vodName }
 
@@ -191,6 +192,7 @@ private fun VodGroupHeader(
 @Composable
 private fun ActiveTaskRow(task: DownloadTask) {
     val running = task.state == TaskState.RUNNING
+    val failed = task.state == TaskState.FAILED
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -211,6 +213,10 @@ private fun ActiveTaskRow(task: DownloadTask) {
                         append(task.vodName)
                         if (task.state == TaskState.PAUSED) append(" · 已暂停")
                         if (task.state == TaskState.QUEUED) append(" · 排队中")
+                        if (task.state == TaskState.FAILED) {
+                            append(" · 失败")
+                            task.error?.takeIf { it.isNotBlank() }?.let { append("：").append(it) }
+                        }
                         if (task.speedBps > 0) append(" · ").append(formatSpeed(task.speedBps))
                         if (task.totalBytes > 0) {
                             append(" · ").append(formatBytes(task.doneBytes))
@@ -228,7 +234,11 @@ private fun ActiveTaskRow(task: DownloadTask) {
             }) {
                 Icon(
                     if (running) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (running) "暂停" else "继续",
+                    contentDescription = when {
+                        running -> "暂停"
+                        failed -> "重试"
+                        else -> "继续"
+                    },
                 )
             }
             IconButton(onClick = { OfflineStore.cancel(task.key) }) {
