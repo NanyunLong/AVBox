@@ -814,28 +814,30 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         if (sources.isEmpty()) return
         searchJob = viewModelScope.launch {
             try {
-                coroutineScope {
-                    sources.map { bean ->
-                        async {
-                            semaphore.withPermit {
-                                val done = CompletableDeferred<Unit>()
-                                pendingSearchDone.put(bean.key.orEmpty(), done)?.complete(Unit)
-                                try {
-                                    withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
-                                        // 单源失败不能拖垮整体，否则永远停在「寻找片源中」
-                                        runCatching { searchCaller.getSearch(bean.key, title, tokenStr) }
-                                        done.await()
+                // 整体兜底超时：无论单个源卡多久，到点必须收尾，否则一直「寻找片源中」
+                withTimeoutOrNull(SOURCE_SEARCH_TOTAL_BUDGET_MS) {
+                    coroutineScope {
+                        sources.map { bean ->
+                            async {
+                                semaphore.withPermit {
+                                    val done = CompletableDeferred<Unit>()
+                                    pendingSearchDone.put(bean.key.orEmpty(), done)?.complete(Unit)
+                                    try {
+                                        withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                                            runCatching { searchCaller.getSearch(bean.key, title, tokenStr) }
+                                            done.await()
+                                        }
+                                    } catch (c: kotlinx.coroutines.CancellationException) {
+                                        throw c
+                                    } catch (t: Throwable) {
+                                        AppLog.e("DetailViewModel", t)
+                                    } finally {
+                                        pendingSearchDone.remove(bean.key)
                                     }
-                                } catch (c: kotlinx.coroutines.CancellationException) {
-                                    throw c
-                                } catch (t: Throwable) {
-                                    AppLog.e("DetailViewModel", t)
-                                } finally {
-                                    pendingSearchDone.remove(bean.key)
                                 }
                             }
-                        }
-                    }.awaitAll()
+                        }.awaitAll()
+                    }
                 }
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
@@ -844,6 +846,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             } finally {
                 if (tokenStr == currentTokenStr()) {
                     _sourcesSearching.value = false
+                    AppLog.i("echo-source-search done: chips=" + _sourceChips.value.size)
                     if (fallbackActive && fallbackAutoSwitch && !fallbackLoadingCandidate) loadNextFallbackCandidate()
                 }
             }
@@ -1151,8 +1154,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             val url = series.url ?: return@forEach
             val epName = series.name ?: (idx + 1).toString()
             if (url.isBlank()) return@forEach
-            OfflineStore.enqueue(name, epName, url, headers)
-            count++
+            val queued = OfflineStore.enqueue(name, epName, url, headers)
+            if (queued.isNotEmpty()) count++
         }
         return count
     }
@@ -1468,6 +1471,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         private const val DETAIL_RETRY_DELAY_MS = 700L
         private const val SOURCE_SEARCH_TIMEOUT_MS = 30_000L
         private const val SOURCE_SEARCH_CONCURRENCY = 6
+
+        private const val SOURCE_SEARCH_TOTAL_BUDGET_MS = 25_000L
 
         private const val SOURCE_EMPTY_MSG = "数据列表" // i18n: keep(源错误消息判据值,只比较不展示)
 
