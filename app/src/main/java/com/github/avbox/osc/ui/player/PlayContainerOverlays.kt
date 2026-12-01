@@ -87,8 +87,10 @@ internal class PlayContainerOverlays(private val host: PlayContainer) {
         val vod = host.scheduler.vod()
         val series = if (vod == null) null else host.scheduler.currentSeries(vod.playFlag, vod.playIndex)
         val uiState = host.playerController.getUiState()
+        // episode 只要纯数字，源站接口不认"第167集"这种写法
+        val epNumber = series?.name?.let { Regex("\d+").find(it)?.value } ?: ""
         uiState.openDanmuSearchSheet(DanmuSearchSheetState(
-            series?.name ?: "",
+            epNumber,
             host.scheduler.vod()?.name ?: "",
         ) { danmu ->
             if (host.isAttached()) {
