@@ -1,7 +1,7 @@
 package com.github.avbox.osc.ui.page
 
 import android.content.Context
-import com.github.avbox.osc.download.DownloadManager
+import com.github.avbox.osc.download.OfflineStore
 import com.github.avbox.osc.download.OfflineEpisode
 import com.github.avbox.osc.ui.OfflinePlayActivity
 import com.github.avbox.osc.util.AppLog
@@ -12,7 +12,7 @@ import com.github.avbox.osc.util.AppLog
 object OfflinePlayer {
 
     fun play(context: Context, ep: OfflineEpisode) {
-        val path = DownloadManager.localPathOf(ep.key)
+        val path = OfflineStore.localPathOf(ep.key)
         if (path == null) {
             AppLog.i("OfflinePlayer missing file for ${ep.key}")
             return

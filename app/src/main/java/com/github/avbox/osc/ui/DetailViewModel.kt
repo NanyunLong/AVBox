@@ -1100,7 +1100,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             val url = series.url ?: return@forEach
             val epName = series.name ?: (idx + 1).toString()
             if (url.isBlank()) return@forEach
-            DownloadManager.enqueue(name, epName, url, headers)
+            OfflineStore.enqueue(name, epName, url, headers)
             count++
         }
         return count
@@ -1111,7 +1111,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         val list = info.seriesMap?.get(info.playFlag) ?: return false
         val series = list.getOrNull(position) ?: return false
         val epName = series.name ?: return false
-        return DownloadManager.isOffline(info.name ?: return false, epName)
+        return OfflineStore.isOffline(info.name ?: return false, epName)
     }
 
     private fun headerMapForCurrentSource(): Map<String, String> {

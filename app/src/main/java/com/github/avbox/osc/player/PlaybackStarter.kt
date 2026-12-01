@@ -7,7 +7,7 @@ import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.AppGraph
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.data.WatchProgressStore
-import com.github.avbox.osc.download.DownloadManager
+import com.github.avbox.osc.download.OfflineStore
 import com.github.avbox.osc.player.core.SlowOpenSignal
 import com.github.avbox.osc.player.engine.MediaSources
 import com.github.avbox.osc.player.engine.SourcePolicy
@@ -418,7 +418,7 @@ class PlaybackStarter(private val host: Host) {
             val idx = vod.playIndex
             if (idx < 0 || idx >= list.size) return null
             val epName = list[idx].name ?: return null
-            DownloadManager.findLocal(name, epName)
+            OfflineStore.findLocal(name, epName)
         } catch (t: Throwable) {
             AppLog.e("PlaybackStarter", t)
             null

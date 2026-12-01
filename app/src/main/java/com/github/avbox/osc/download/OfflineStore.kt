@@ -25,7 +25,7 @@ data class OfflineEpisode(
     val totalBytes: Long,
 )
 
-object DownloadManager {
+object OfflineStore {
 
     private const val ROOT = "offline"
     private const val INDEX_FILE = "index.json"

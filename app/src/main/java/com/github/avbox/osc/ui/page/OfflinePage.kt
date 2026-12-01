@@ -35,15 +35,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.github.avbox.osc.download.DownloadManager
+import com.github.avbox.osc.download.OfflineStore
 import com.github.avbox.osc.download.DownloadTask
 import com.github.avbox.osc.download.OfflineEpisode
 import com.github.avbox.osc.download.TaskState
 
 @Composable
 fun OfflinePage(contentPadding: PaddingValues, onPlay: (OfflineEpisode) -> Unit) {
-    val episodes by DownloadManager.episodes.collectAsStateWithLifecycle()
-    val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
+    val episodes by OfflineStore.episodes.collectAsStateWithLifecycle()
+    val tasks by OfflineStore.tasks.collectAsStateWithLifecycle()
     val active = tasks.filter {
         it.state == TaskState.RUNNING || it.state == TaskState.QUEUED || it.state == TaskState.PAUSED
     }
@@ -149,7 +149,7 @@ private fun ActiveTaskRow(task: DownloadTask) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = { DownloadManager.cancel(task.key) }) {
+            IconButton(onClick = { OfflineStore.cancel(task.key) }) {
                 Icon(Icons.Filled.Delete, contentDescription = "取消")
             }
         }
@@ -205,7 +205,7 @@ private fun OfflineRow(ep: OfflineEpisode, onPlay: (OfflineEpisode) -> Unit) {
         IconButton(onClick = { onPlay(ep) }) {
             Icon(Icons.Filled.PlayArrow, contentDescription = "播放")
         }
-        IconButton(onClick = { DownloadManager.deleteOffline(ep.key) }) {
+        IconButton(onClick = { OfflineStore.deleteOffline(ep.key) }) {
             Icon(Icons.Filled.Delete, contentDescription = "删除")
         }
     }
