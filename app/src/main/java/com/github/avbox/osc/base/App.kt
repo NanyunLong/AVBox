@@ -62,6 +62,8 @@ class App : Application() {
         bootMark("epgUtil")
         Probe.trace("boot:controlManager") { ControlManager.init(this) }
         bootMark("controlManager")
+        // 爬虫 jar 会自行操作 databases/tv，宿主必须先建好目录
+        Probe.trace("boot:databasesDir") { ensureDatabasesDir() }
         Probe.trace("boot:appDataManager") { AppDataManager.init() }
         bootMark("appDataManager")
         Probe.trace("boot:autoSize") {
@@ -82,6 +84,15 @@ class App : Application() {
             Probe.trace("boot:cleanPlayerCache") { FileUtils.cleanPlayerCache() }
         }, "exo-cache-boot").start()
         bootMark("onCreateDone")
+    }
+
+    private fun ensureDatabasesDir() {
+        runCatching {
+            val dir = File(applicationInfo.dataDir, "databases")
+            if (!dir.exists()) dir.mkdirs()
+            // 再触发一次 getDatabasePath，确保系统级初始化完成
+            runCatching { getDatabasePath("tv").parentFile?.mkdirs() }
+        }.onFailure { AppLog.e("App", it) }
     }
 
     private fun loadQuickJs() {
