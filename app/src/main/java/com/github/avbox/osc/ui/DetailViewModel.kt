@@ -846,7 +846,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         val target = normalizeTitle(searchTitle)
         val fresh = videos.filter {
             !it.id.isNullOrEmpty()
-                    && isSameTitle(it.name, target)
+                    && isSameTitle(it.name, it.year, target)
                     && !usedSourceKeys.contains(it.sourceKey)
                     && it.sourceKey != sourceKey
         }.filter { candidateKeys.add(candidateKey(it)) }
@@ -870,16 +870,16 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             .trim()
     }
 
-    private fun isSameTitle(candidate: String?, target: String): Boolean {
+    /**
+     * 严格同名：归一化后必须完全相等，绝不做包含匹配，避免换源换出别的剧。
+     * 年份双方都有值时也要求一致，防止同名不同年。
+     */
+    private fun isSameTitle(candidate: String?, candidateYear: Int, target: String): Boolean {
         val c = normalizeTitle(candidate)
         if (c.isEmpty() || target.isEmpty()) return false
-        if (c == target) return true
-        // 允许「剧名+副标题」这类差异，但要求长度接近，避免误配
-        if (c.contains(target) || target.contains(c)) {
-            val diff = kotlin.math.abs(c.length - target.length)
-            return diff <= 3
-        }
-        return false
+        if (c != target) return false
+        val mine = vodInfo?.year ?: 0
+        return mine <= 0 || candidateYear <= 0 || candidateYear == mine
     }
 
     private fun publishSourceChips() {
