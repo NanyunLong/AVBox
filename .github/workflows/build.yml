@@ -4,6 +4,11 @@ on:
   push:
     branches: [ main, dev ]
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'debug 或 release'
+        required: false
+        default: 'release'
 
 permissions:
   contents: write
@@ -47,10 +52,18 @@ jobs:
           [ -n "$BUILD_TOOLS" ] && ARGS+=("$BUILD_TOOLS")
           sdkmanager "${ARGS[@]}"
 
-      - name: Build debug APK
+      - name: Verify signing material
+        run: |
+          test -f .key/app-release.jks || { echo "::error::缺少 .key/app-release.jks"; exit 1; }
+          for k in RELEASE_STORE_FILE RELEASE_KEY_ALIAS RELEASE_STORE_PASSWORD RELEASE_KEY_PASSWORD; do
+            grep -q "^$k=" gradle.properties || { echo "::error::gradle.properties 缺少 $k"; exit 1; }
+          done
+          keytool -list -keystore .key/app-release.jks -storepass 123456 -alias key0 | grep -E "SHA1|SHA256" | head -2
+
+      - name: Build release APK (fixed signature)
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace > build.log 2>&1 || {
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace > build.log 2>&1 || {
             echo "::error::gradle build failed"
             grep -E "^e: |error:|FAILURE|What went wrong|Caused by" build.log | head -120
             tail -60 build.log
@@ -58,18 +71,22 @@ jobs:
           }
           tail -20 build.log
 
-      - name: Locate APK
+      - name: Verify signature & rename
         id: apk
         run: |
           set -e
-          F="$(find app/build/outputs/apk -name '*.apk' | head -n1)"
-          echo "found=$F"
-          echo "path=$F" >> "$GITHUB_OUTPUT"
-          ls -lh "$F"
+          SRC="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
+          test -f "$SRC" || { echo "::error::未找到 release APK"; exit 1; }
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -r | head -n1)"
+          "$APKSIGNER" verify --print-certs "$SRC" | tee sign.txt
+          OUT="TaoBox_$(date +%Y%m%d)_$(git rev-parse --short HEAD).apk"
+          cp "$SRC" "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+          ls -lh "$OUT"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: taobox-debug
+          name: taobox-release
           path: ${{ steps.apk.outputs.path }}
-          retention-days: 30
+          retention-days: 90

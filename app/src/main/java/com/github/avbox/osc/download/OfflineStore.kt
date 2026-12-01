@@ -29,6 +29,7 @@ object OfflineStore {
 
     private const val ROOT = "offline"
     private const val INDEX_FILE = "index.json"
+    private const val TASKS_FILE = "tasks.json"
     private const val MAX_CONCURRENT = 2
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -52,7 +53,34 @@ object OfflineStore {
         root.mkdirs()
         downloader = SegmentedDownloader(root)
         _episodes.value = readIndex(root)
+        restoreTasks(root)
         scope.launch { observeTasks() }
+    }
+
+    private fun restoreTasks(root: File) {
+        val d = downloader ?: return
+        val file = File(root, TASKS_FILE)
+        if (!file.exists()) return
+        runCatching {
+            val type = object : TypeToken<List<DownloadTask>>() {}.type
+            val list: List<DownloadTask> = gson.fromJson(file.readText(), type).orEmpty()
+            list.forEach { task ->
+                val normalized = when (task.state) {
+                    TaskState.RUNNING, TaskState.QUEUED -> task.copy(state = TaskState.PAUSED, speedBps = 0)
+                    TaskState.DONE -> task
+                    else -> task.copy(state = TaskState.PAUSED, speedBps = 0)
+                }
+                if (normalized.state != TaskState.DONE) d.enqueue(normalized.copy(state = TaskState.PAUSED))
+            }
+        }.onFailure { AppLog.e("OfflineStore", it) }
+    }
+
+    private fun persistTasks() {
+        runCatching {
+            val root = rootDir()
+            root.mkdirs()
+            File(root, TASKS_FILE).writeText(gson.toJson(_tasks.value))
+        }
     }
 
     private fun requireDownloader(): SegmentedDownloader =
@@ -67,6 +95,7 @@ object OfflineStore {
         val d = downloader ?: return
         d.state.collect { list ->
             _tasks.value = list
+            persistTasks()
             list.filter { it.state == TaskState.DONE }.forEach { done ->
                 if (_episodes.value.none { it.key == done.key }) {
                     addEpisode(
