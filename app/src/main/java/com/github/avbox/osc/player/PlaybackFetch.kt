@@ -223,8 +223,10 @@ class PlaybackFetch(private val controller: PlaybackController) {
         val series = controller.currentSeries(vod.playFlag, vod.playIndex)
         val key = controller.progressKey()
         danmuJob?.cancel()
+        // episode 只用纯数字，避免"第167集"这类文本导致接口匹配不到
+        val epNum = series?.name?.let { Regex("\d+").find(it)?.value } ?: ""
         danmuJob = scope.launch {
-            val url = DanmakuApi.search(vod.name, if (series == null) "" else series.name)
+            val url = DanmakuApi.search(vod.name, epNum)
             if (!TextUtils.equals(key, controller.progressKey())) return@launch
             checkDanmu(url ?: "", null)
         }
