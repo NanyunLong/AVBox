@@ -1,9 +1,5 @@
 package com.github.avbox.osc.player.engine
 
-// 首帧与恢复门槛：比 media3 默认 2500/5000 更低，起播更快
-private const val BUFFER_FOR_PLAYBACK_MS = 800
-private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
-
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -57,6 +53,9 @@ import com.github.avbox.osc.util.AppLog
 import okhttp3.OkHttpClient
 import java.util.ArrayList
 import java.util.concurrent.atomic.AtomicLong
+// 首帧与恢复门槛：比 media3 默认 2500/5000 更低，起播更快
+private const val BUFFER_FOR_PLAYBACK_MS = 800
+private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
 
 data class PlayerEngineConfig(
     val bufferTimes: Int = DEFAULT_BUFFER_TIMES,
