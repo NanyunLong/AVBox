@@ -79,7 +79,7 @@ jobs:
           test -f "$SRC" || { echo "::error::未找到 release APK"; exit 1; }
           APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -r | head -n1)"
           "$APKSIGNER" verify --print-certs "$SRC" | tee sign.txt
-          OUT="TaoBox_$(date +%Y%m%d)_$(git rev-parse --short HEAD).apk"
+          OUT="TaoBox.apk"
           cp "$SRC" "$OUT"
           echo "path=$OUT" >> "$GITHUB_OUTPUT"
           ls -lh "$OUT"
