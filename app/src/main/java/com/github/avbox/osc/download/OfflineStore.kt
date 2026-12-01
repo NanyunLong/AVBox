@@ -160,7 +160,13 @@ object OfflineStore {
         return HlsDownloader.fingerprint(raw).take(24)
     }
 
-    fun enqueue(vodName: String, episodeName: String, url: String, headers: Map<String, String>): String {
+    fun enqueue(vodName: String, episodeName: String, rawUrl: String, headers: Map<String, String>): String {
+        // 优先用播放链路解析出的真实地址，NBY- 之类推送码直接下载必失败
+        val url = com.github.avbox.osc.data.ResolvedUrlStore.get(vodName, episodeName) ?: rawUrl
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            AppLog.i("OfflineStore skip non-http url for $vodName / $episodeName")
+            return ""
+        }
         val key = taskKeyOf(vodName, episodeName, url)
         if (_episodes.value.any { it.key == key }) return key
         val d = requireDownloader()
