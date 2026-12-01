@@ -148,7 +148,9 @@ class PlaybackFetch(private val controller: PlaybackController) {
                     controller.initParse(flag, userJxList, playUrl, url)
                 } else {
                     if (view != null) view.showParse(false)
-                    if (view != null) controller.playUrl(playUrl + url, headers)
+                    val finalUrl = playUrl + url
+                    rememberResolved(finalUrl)
+                    if (view != null) controller.playUrl(finalUrl, headers)
                 }
                 if (TextUtils.isEmpty(danmaku)) {
                     checkDanmu("", null)
@@ -167,6 +169,22 @@ class PlaybackFetch(private val controller: PlaybackController) {
             controller.handleResolvePlayUrlFailed(PlaybackController.str(R.string.player_get_info_error))
         }
     }
+
+    /**
+     * 把可用的 http 地址记下来，供直链复制与离线缓存复用。
+     * NBY- 这类推送码在这里已经被解析成真实地址。
+     */
+    private fun rememberResolved(url: String?) {
+        if (url.isNullOrBlank()) return
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        val vod = controller.vod() ?: return
+        val list = vod.seriesMap?.get(vod.playFlag) ?: return
+        val ep = list.getOrNull(vod.playIndex) ?: return
+        com.github.avbox.osc.data.ResolvedUrlStore.put(vod.name, ep.name, url)
+        AppLog.i("echo-resolved-url: " + vod.name + " / " + ep.name)
+    }
+
+    fun rememberResolvedUrl(url: String?) = rememberResolved(url)
 
     private fun getSubtitleUrl(obj: JSONObject?): String {
         if (obj == null) return ""
