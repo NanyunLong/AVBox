@@ -7,7 +7,6 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,8 +29,6 @@ object OfflineStore {
     private const val ROOT = "offline"
     private const val INDEX_FILE = "index.json"
     private const val TASKS_FILE = "tasks.json"
-    private val maxConcurrent: Int
-        get() = com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 2).coerceIn(1, 5)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
@@ -46,32 +43,48 @@ object OfflineStore {
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
 
+    private val maxConcurrent: Int
+        get() = com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 2).coerceIn(1, 5)
+
     fun init(context: Context) {
         if (appContext != null) return
         val ctx = context.applicationContext
         appContext = ctx
         val root = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, ROOT)
         root.mkdirs()
-        downloader = SegmentedDownloader(root)
+        val d = SegmentedDownloader(root)
+        downloader = d
         _episodes.value = readIndex(root)
-        restoreTasks(root)
-        scope.launch { observeTasks() }
+        restoreTasks(d)
+        scope.launch {
+            d.state.collect { list ->
+                _tasks.value = list
+                persistTasks()
+                list.filter { it.state == TaskState.DONE }.forEach { done -> addEpisodeOf(done) }
+            }
+        }
     }
 
-    private fun restoreTasks(root: File) {
-        val d = downloader ?: return
-        val file = File(root, TASKS_FILE)
+    private fun restoreTasks(d: SegmentedDownloader) {
+        val file = File(rootDir(), TASKS_FILE)
         if (!file.exists()) return
         runCatching {
             val type = object : TypeToken<List<DownloadTask>>() {}.type
             val list: List<DownloadTask> = gson.fromJson<List<DownloadTask>>(file.readText(), type).orEmpty()
             list.forEach { task ->
-                val normalized = when (task.state) {
-                    TaskState.RUNNING, TaskState.QUEUED -> task.copy(state = TaskState.PAUSED, speedBps = 0)
-                    TaskState.DONE -> task
-                    else -> task.copy(state = TaskState.PAUSED, speedBps = 0)
+                // 重启后一律落到暂停态，等用户手动继续；已完成的直接归位
+                val restored = if (task.state == TaskState.DONE) task else task.copy(
+                    state = TaskState.PAUSED,
+                    speedBps = 0,
+                    error = null,
+                )
+                d.put(restored)
+            }
+            // 磁盘上文件已消失的任务直接剔除，避免"删了还在"
+            d.snapshot().forEach { task ->
+                if (task.state == TaskState.DONE && !File(d.taskDir(task.key), task.fileName).exists()) {
+                    d.cancel(task.key)
                 }
-                if (normalized.state != TaskState.DONE) d.enqueue(normalized.copy(state = TaskState.PAUSED))
             }
         }.onFailure { AppLog.e("OfflineStore", it) }
     }
@@ -85,34 +98,27 @@ object OfflineStore {
     }
 
     private fun requireDownloader(): SegmentedDownloader =
-        downloader ?: error("DownloadManager not initialized")
+        downloader ?: error("OfflineStore not initialized")
 
     private fun rootDir(): File {
         val ctx = appContext ?: error("not initialized")
         return File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, ROOT)
     }
 
-    private suspend fun observeTasks() {
-        val d = downloader ?: return
-        d.state.collect { list ->
-            _tasks.value = list
-            persistTasks()
-            list.filter { it.state == TaskState.DONE }.forEach { done ->
-                if (_episodes.value.none { it.key == done.key }) {
-                    addEpisode(
-                        OfflineEpisode(
-                            key = done.key,
-                            vodName = done.vodName,
-                            episodeName = done.episodeName,
-                            fileName = done.fileName,
-                            url = done.url,
-                            headers = done.headers,
-                            totalBytes = done.totalBytes,
-                        ),
-                    )
-                }
-            }
-        }
+    private fun addEpisodeOf(done: DownloadTask) {
+        if (_episodes.value.any { it.key == done.key }) return
+        val file = File(requireDownloader().taskDir(done.key), done.fileName)
+        if (!file.exists()) return
+        _episodes.value = _episodes.value + OfflineEpisode(
+            key = done.key,
+            vodName = done.vodName,
+            episodeName = done.episodeName,
+            fileName = done.fileName,
+            url = done.url,
+            headers = done.headers,
+            totalBytes = if (done.totalBytes > 0) done.totalBytes else file.length(),
+        )
+        writeIndex(_episodes.value)
     }
 
     private fun readIndex(root: File): List<OfflineEpisode> {
@@ -121,7 +127,9 @@ object OfflineStore {
         return runCatching {
             val type = object : TypeToken<List<OfflineEpisode>>() {}.type
             gson.fromJson<List<OfflineEpisode>>(file.readText(), type).orEmpty()
-        }.getOrElse { emptyList() }
+        }.getOrElse { emptyList() }.filter { ep ->
+            File(File(root, ep.key), ep.fileName).exists()
+        }
     }
 
     private fun writeIndex(list: List<OfflineEpisode>) {
@@ -130,11 +138,6 @@ object OfflineStore {
             root.mkdirs()
             File(root, INDEX_FILE).writeText(gson.toJson(list))
         }
-    }
-
-    private fun addEpisode(ep: OfflineEpisode) {
-        _episodes.value = _episodes.value + ep
-        writeIndex(_episodes.value)
     }
 
     fun localPathOf(key: String): String? {
@@ -155,24 +158,17 @@ object OfflineStore {
         return HlsDownloader.fingerprint(raw).take(24)
     }
 
-    /**
-     * 单集入队。HLS 走分片合并，直链走多线程分片。
-     */
-    fun enqueue(
-        vodName: String,
-        episodeName: String,
-        url: String,
-        headers: Map<String, String>,
-    ): String {
+    fun enqueue(vodName: String, episodeName: String, url: String, headers: Map<String, String>): String {
         val key = taskKeyOf(vodName, episodeName, url)
         if (_episodes.value.any { it.key == key }) return key
         val d = requireDownloader()
-        val existing = d.snapshot().firstOrNull { it.key == key }
-        if (existing != null && existing.state != TaskState.FAILED && existing.state != TaskState.CANCELED) return key
+        val existing = d.taskOf(key)
+        if (existing != null && existing.state != TaskState.FAILED && existing.state != TaskState.CANCELED) {
+            return key
+        }
         val hls = HlsDownloader(headers)
-        val isHls = hls.isHls(url)
-        val fileName = if (isHls) "$key.ts" else guessFileName(key, url)
-        d.enqueue(
+        val fileName = if (hls.isHls(url)) "$key.ts" else guessFileName(key, url)
+        d.put(
             DownloadTask(
                 key = key,
                 vodName = vodName,
@@ -182,8 +178,8 @@ object OfflineStore {
                 fileName = fileName,
             ),
         )
-        pump()
         appContext?.let { DownloadService.start(it) }
+        pump()
         return key
     }
 
@@ -193,10 +189,11 @@ object OfflineStore {
         return "$key.$safe"
     }
 
+    /** 只拉起 QUEUED，暂停/失败/完成一律不动。 */
     private fun pump() {
         val d = requireDownloader()
-        val pending = d.snapshot().filter { it.state == TaskState.QUEUED || it.state == TaskState.PAUSED }
-        for (task in pending) {
+        val queued = d.snapshot().filter { it.state == TaskState.QUEUED }
+        for (task in queued) {
             if (running.size >= maxConcurrent) break
             if (!running.add(task.key)) continue
             scope.launch {
@@ -212,11 +209,7 @@ object OfflineStore {
 
     private suspend fun runTask(d: SegmentedDownloader, task: DownloadTask) {
         val hls = HlsDownloader(task.headers)
-        if (hls.isHls(task.url)) {
-            downloadHls(d, task, hls)
-        } else {
-            d.run(task.key)
-        }
+        if (hls.isHls(task.url)) downloadHls(d, task, hls) else d.run(task.key)
     }
 
     private suspend fun downloadHls(d: SegmentedDownloader, task: DownloadTask, hls: HlsDownloader) {
@@ -227,24 +220,26 @@ object OfflineStore {
         val tmp = File(dir, task.fileName + ".tmp")
         try {
             val playlist = hls.parse(task.url)
-            var total = 0L
             hls.download(
                 playlist,
                 tmp,
-                onProgress = { written ->
-                    total = written
-                    d.updateExternalProgress(task.key, written)
-                },
-                isCanceled = { d.isCanceled(task.key) },
+                onProgress = { written -> d.updateExternalProgress(task.key, written) },
+                isCanceled = { d.isCanceled(task.key) || d.isStopped(task.key) },
             )
+            if (d.isCanceled(task.key)) return
+            if (d.isStopped(task.key)) {
+                d.markExternalPaused(task.key)
+                return
+            }
             if (tmp.exists() && tmp.length() > 0) {
                 if (out.exists()) out.delete()
                 tmp.renameTo(out)
                 d.markExternalDone(task.key, out.length())
             }
         } catch (t: Throwable) {
-            AppLog.e("DownloadManager", t)
-            d.markExternalFailed(task.key, t.message ?: t.javaClass.simpleName)
+            AppLog.e("OfflineStore", t)
+            if (d.isStopped(task.key)) d.markExternalPaused(task.key)
+            else d.markExternalFailed(task.key, t.message ?: t.javaClass.simpleName)
         } finally {
             d.endExternal(task.key)
         }
@@ -253,22 +248,34 @@ object OfflineStore {
     fun pause(key: String) = requireDownloader().pause(key)
 
     fun resume(key: String) {
-        requireDownloader().markQueued(key)
+        val d = requireDownloader()
+        val task = d.taskOf(key) ?: return
+        if (task.state == TaskState.DONE) return
+        d.markQueued(key)
+        appContext?.let { DownloadService.start(it) }
         pump()
     }
 
-    fun cancel(key: String) {
+    /** 彻底删除：任务、目录、索引三处同时清掉。 */
+    fun deleteOffline(key: String) {
         requireDownloader().cancel(key)
         _episodes.value = _episodes.value.filterNot { it.key == key }
         writeIndex(_episodes.value)
+        persistTasks()
     }
 
-    fun deleteOffline(key: String) {
-        cancel(key)
-        requireDownloader().remove(key)
+    fun cancel(key: String) = deleteOffline(key)
+
+    fun pauseAll() {
+        requireDownloader().snapshot()
+            .filter { it.state == TaskState.RUNNING || it.state == TaskState.QUEUED }
+            .forEach { pause(it.key) }
     }
 
     fun resumeAll() {
+        val d = requireDownloader()
+        d.snapshot().filter { it.state == TaskState.PAUSED }.forEach { d.markQueued(it.key) }
+        appContext?.let { DownloadService.start(it) }
         pump()
     }
 

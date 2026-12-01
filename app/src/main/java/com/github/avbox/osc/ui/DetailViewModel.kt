@@ -807,7 +807,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         val checked = SearchHelper.getSourcesForSearch()
         val home = ApiConfig.get().homeSourceBean()
         val sources = ApiConfig.get().getSourceBeanList()
-            .filter { it.isSearchable() && it.isQuickSearch() && (checked == null || checked.containsKey(it.key)) }
+            .filter { it.isSearchable() && it.key != sourceKey }
+            .filter { checked == null || checked.containsKey(it.key) }
             .sortedBy { it.key != home.key }
         _sourcesSearching.value = sources.isNotEmpty()
         if (sources.isEmpty()) return
@@ -842,8 +843,10 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         if (info.searchToken != currentTokenStr()) return
         pendingSearchDone.remove(info.sourceKey)?.complete(Unit)
         val videos = info.movie?.videoList.orEmpty()
+        val target = normalizeTitle(searchTitle)
         val fresh = videos.filter {
-            !it.id.isNullOrEmpty() && it.name?.trim() == searchTitle
+            !it.id.isNullOrEmpty()
+                    && isSameTitle(it.name, target)
                     && !usedSourceKeys.contains(it.sourceKey)
                     && it.sourceKey != sourceKey
         }.filter { candidateKeys.add(candidateKey(it)) }
@@ -855,6 +858,29 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     }
 
     private fun currentTokenStr(): String = "detail_$searchToken"
+
+    /** 去掉季数、年份、标点、空格，便于跨源比对同一部剧。 */
+    private fun normalizeTitle(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        return raw.lowercase()
+            .replace(Regex("第[一二三四五六七八九十0-9]+季"), "")
+            .replace(Regex("[（(\\[【].*?[)）\\]】]"), "")
+            .replace(Regex("\\b(19|20)\\d{2}\\b"), "")
+            .replace(Regex("[\\s\\p{Punct}·・—－_:：,，。.、!！?？]"), "")
+            .trim()
+    }
+
+    private fun isSameTitle(candidate: String?, target: String): Boolean {
+        val c = normalizeTitle(candidate)
+        if (c.isEmpty() || target.isEmpty()) return false
+        if (c == target) return true
+        // 允许「剧名+副标题」这类差异，但要求长度接近，避免误配
+        if (c.contains(target) || target.contains(c)) {
+            val diff = kotlin.math.abs(c.length - target.length)
+            return diff <= 3
+        }
+        return false
+    }
 
     private fun publishSourceChips() {
         val candidates = synchronized(fallbackCandidates) { fallbackCandidates.toList() }

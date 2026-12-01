@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.drop
 private enum class RecordsMode {
     History,
     Collect,
+    Following,
 }
 
 private sealed interface RecordsDialog {
@@ -216,6 +217,11 @@ fun RecordsPage(
                         value = RecordsMode.Collect,
                         iconPainter = painterResource(R.drawable.ic_tab_collect),
                     ),
+                    SegmentOption(
+                        label = stringResource(R.string.tab_following),
+                        value = RecordsMode.Following,
+                        iconPainter = painterResource(R.drawable.ic_tab_following),
+                    ),
                 ),
                 selectedValue = mode,
                 onOptionSelected = { mode = it },
@@ -229,7 +235,7 @@ fun RecordsPage(
             AnimatedContent(
                 targetState = mode,
                 transitionSpec = {
-                    val toRight = targetState == RecordsMode.Collect
+                    val toRight = targetState.ordinal > currentState.ordinal
                     (
                         slideInHorizontally(spring(stiffness = Spring.StiffnessMedium)) { full ->
                             if (toRight) full / 4 else -full / 4
@@ -255,6 +261,13 @@ fun RecordsPage(
                             navBottom = navBottom,
                         )
                     }
+
+                    RecordsMode.Following -> FollowingPage(
+                        contentPadding = PaddingValues(
+                            start = navStart,
+                            bottom = navBottom,
+                        ),
+                    )
 
                     RecordsMode.Collect -> ProvideTmdbPosterLookup(collectVm) {
                         CollectTab(

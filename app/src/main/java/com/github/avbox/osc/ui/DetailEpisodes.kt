@@ -135,6 +135,26 @@ internal fun EpisodeRow(
             )
             Spacer(Modifier.width(2.dp))
             PillAction(
+                iconRes = R.drawable.ic_detail_link,
+                text = "直链",
+                onClick = {
+                    val link = DirectLink.currentEpisode(info)
+                    if (link == null) {
+                        android.widget.Toast.makeText(context, "当前集没有可用地址", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("直链", link.toClipboardText()))
+                        android.widget.Toast.makeText(
+                            context,
+                            if (link.headers.isEmpty()) "直链已复制" else "直链与请求头已复制",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+            )
+            Spacer(Modifier.width(2.dp))
+            PillAction(
                 iconRes = R.drawable.ic_episode_grid_all,
                 text = stringResource(R.string.common_all),
                 onClick = { vm.showEpisodeSheet() },

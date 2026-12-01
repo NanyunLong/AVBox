@@ -344,9 +344,13 @@ class DetailActivity : BaseActivity(), PageHost {
     fun applyFullscreen(full: Boolean) {
         if (appliedFullscreen == full) return
         appliedFullscreen = full
-        requestedOrientation = orientationPolicyValue()
+        // 全屏时跟随手机方向：竖着就是竖屏，横着自动转横屏
+        requestedOrientation = if (full) {
+            ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        } else {
+            orientationPolicyValue()
+        }
         if (full) {
-            armVideoSizeWatch()
             hideSysBar()
         } else {
             videoSizeWatchArmed = false
@@ -381,8 +385,7 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     private fun applyVideoOrientation(portraitVideo: Boolean) {
-        if (!vm.fullScreen.value || portraitVideo) return
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        // 视频尺寸不再强制横屏，方向完全交给传感器
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

@@ -44,7 +44,7 @@ class DownloadService : Service() {
             val active = tasks.filter {
                 it.state == TaskState.RUNNING || it.state == TaskState.QUEUED
             }
-            if (active.isEmpty()) {
+            if (active.isEmpty() && tasks.none { it.state == TaskState.PAUSED }) {
                 notify(buildNotification(100, false, "缓存已完成"))
                 delay(1200)
                 stopSelf()

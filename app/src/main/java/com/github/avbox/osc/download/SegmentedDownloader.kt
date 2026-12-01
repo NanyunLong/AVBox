@@ -5,9 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
@@ -15,7 +12,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.min
 
 enum class TaskState { QUEUED, RUNNING, PAUSED, DONE, FAILED, CANCELED }
 
@@ -39,106 +35,128 @@ data class DownloadTask(
         get() = if (totalBytes <= 0L) 0f else (doneBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f)
 }
 
+/**
+ * 分片下载器。暂停语义：设置 stop 标志后线程把已完成进度落盘并退出，
+ * 状态保持 PAUSED；只有 [cancel] 才会真正作废任务。
+ */
 class SegmentedDownloader(
     private val rootDir: File,
     private val threadCount: Int = 4,
 ) {
 
     private val tasks = ConcurrentHashMap<String, DownloadTask>()
-    private val controls = ConcurrentHashMap<String, AtomicBoolean>()
-    private val mutex = Mutex()
+    private val stops = ConcurrentHashMap<String, AtomicBoolean>()
+    private val cancels = ConcurrentHashMap<String, AtomicBoolean>()
 
     private val _state = MutableStateFlow<List<DownloadTask>>(emptyList())
     val state: StateFlow<List<DownloadTask>> = _state.asStateFlow()
 
     fun taskDir(key: String): File = File(rootDir, key)
 
-    fun isDownloaded(key: String): Boolean =
-        File(rootDir, "$key/$COMPLETE_FLAG").exists()
+    fun isDownloaded(key: String): Boolean = File(rootDir, "$key/$COMPLETE_FLAG").exists()
 
     private fun publish() {
         _state.value = tasks.values.sortedByDescending { it.createdAt }
     }
 
     private fun mutate(key: String, block: (DownloadTask) -> DownloadTask) {
-        tasks.computeIfPresent(key) { _, old -> block(old).also { publish() } }
+        val old = tasks[key] ?: return
+        tasks[key] = block(old)
+        publish()
     }
 
     fun snapshot(): List<DownloadTask> = tasks.values.sortedByDescending { it.createdAt }
 
-    fun enqueue(task: DownloadTask) {
-        tasks[task.key] = task.copy(state = TaskState.QUEUED)
+    fun taskOf(key: String): DownloadTask? = tasks[key]
+
+    fun put(task: DownloadTask) {
+        tasks[task.key] = task
         publish()
     }
 
     suspend fun run(key: String) = withContext(Dispatchers.IO) {
         val task = tasks[key] ?: return@withContext
         if (task.state == TaskState.DONE || task.state == TaskState.RUNNING) return@withContext
+        val stop = AtomicBoolean(false)
         val cancel = AtomicBoolean(false)
-        controls[key] = cancel
+        stops[key] = stop
+        cancels[key] = cancel
         mutate(key) { it.copy(state = TaskState.RUNNING, error = null) }
         try {
-            download(key, task, cancel)
-            mutate(key) { it.copy(state = TaskState.DONE, doneBytes = it.totalBytes) }
-            File(taskDir(key), COMPLETE_FLAG).writeText(task.url)
+            download(key, task, stop, cancel)
+            if (cancel.get()) {
+                mutate(key) { it.copy(state = TaskState.CANCELED) }
+            } else if (stop.get()) {
+                mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+            } else {
+                mutate(key) { it.copy(state = TaskState.DONE, doneBytes = it.totalBytes) }
+            }
         } catch (t: Throwable) {
             if (cancel.get()) {
                 mutate(key) { it.copy(state = TaskState.CANCELED) }
+            } else if (stop.get()) {
+                mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
             } else {
                 AppLog.e("Downloader", t)
                 mutate(key) { it.copy(state = TaskState.FAILED, error = t.message ?: t.javaClass.simpleName) }
             }
         } finally {
-            controls.remove(key)
+            stops.remove(key)
+            cancels.remove(key)
         }
     }
 
     fun pause(key: String) {
-        controls[key]?.set(true)
-        mutate(key) { it.copy(state = TaskState.PAUSED) }
+        stops[key]?.set(true)
+        mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
     }
+
+    fun isStopped(key: String): Boolean = stops[key]?.get() == true
+
+    fun isCanceled(key: String): Boolean = cancels[key]?.get() == true
 
     fun markQueued(key: String) {
         mutate(key) { it.copy(state = TaskState.QUEUED, error = null) }
     }
 
-    fun isCanceled(key: String): Boolean = controls[key]?.get() == true
-
     fun beginExternal(key: String) {
-        controls[key] = AtomicBoolean(false)
+        stops[key] = AtomicBoolean(false)
+        cancels[key] = AtomicBoolean(false)
     }
 
     fun endExternal(key: String) {
-        controls.remove(key)
+        stops.remove(key)
+        cancels.remove(key)
     }
 
     fun updateExternalProgress(key: String, done: Long) {
-        mutate(key) { it.copy(doneBytes = done, totalBytes = if (it.totalBytes > 0) it.totalBytes else done) }
+        mutate(key) { it.copy(doneBytes = done) }
     }
 
     fun markExternalDone(key: String, size: Long) {
-        mutate(key) { it.copy(state = TaskState.DONE, totalBytes = size, doneBytes = size) }
+        mutate(key) { it.copy(state = TaskState.DONE, totalBytes = size, doneBytes = size, speedBps = 0) }
     }
 
     fun markExternalFailed(key: String, msg: String) {
-        mutate(key) { it.copy(state = TaskState.FAILED, error = msg) }
+        mutate(key) { it.copy(state = TaskState.FAILED, error = msg, speedBps = 0) }
     }
 
+    fun markExternalPaused(key: String) {
+        mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+    }
+
+    /** 取消：中断线程、彻底移除任务与目录，不再参与恢复。 */
     fun cancel(key: String) {
-        controls[key]?.set(true)
-        mutate(key) { it.copy(state = TaskState.CANCELED) }
-        taskDir(key).deleteRecursively()
-        publish()
-    }
-
-    fun remove(key: String) {
-        controls[key]?.set(true)
+        cancels[key]?.set(true)
+        stops[key]?.set(true)
         tasks.remove(key)
-        taskDir(key).deleteRecursively()
         publish()
+        runCatching { taskDir(key).deleteRecursively() }
     }
 
-    private suspend fun download(key: String, task: DownloadTask, cancel: AtomicBoolean) {
+    fun remove(key: String) = cancel(key)
+
+    private suspend fun download(key: String, task: DownloadTask, stop: AtomicBoolean, cancel: AtomicBoolean) {
         val dir = taskDir(key)
         dir.mkdirs()
         val total = probeTotalBytes(task)
@@ -150,6 +168,7 @@ class SegmentedDownloader(
         val doneMap = loadProgress(stateFile, segments.size)
         val lock = Any()
         var baseDone = doneMap.values.sum()
+        mutate(key) { it.copy(doneBytes = baseDone) }
 
         try {
             if (total > 0) raf.setLength(total)
@@ -157,27 +176,28 @@ class SegmentedDownloader(
                 val already = doneMap[idx] ?: 0L
                 if (already >= seg.end - seg.start + 1) null
                 else Thread {
-                    try {
-                        fetchSegment(task, seg, already, raf, cancel) { delta ->
+                    runCatching {
+                        fetchSegment(task, seg, already, raf, stop, cancel) { delta ->
                             synchronized(lock) {
                                 baseDone += delta
                                 mutate(key) { it.copy(doneBytes = baseDone) }
                             }
                         }
-                        synchronized(lock) {
-                            doneMap[idx] = seg.end - seg.start + 1
-                            saveProgress(stateFile, doneMap)
+                        if (!stop.get() && !cancel.get()) {
+                            synchronized(lock) {
+                                doneMap[idx] = seg.end - seg.start + 1
+                                saveProgress(stateFile, doneMap)
+                            }
                         }
-                    } catch (t: Throwable) {
-                        if (!cancel.get()) throw t
-                    }
-                }
+                    }.onFailure { if (!stop.get() && !cancel.get()) throw it }
+                }.apply { isDaemon = true }
             }.filterNotNull()
+
             jobs.forEach { it.start() }
             var lastBytes = baseDone
             var lastTs = System.currentTimeMillis()
             while (jobs.any { it.isAlive }) {
-                Thread.sleep(500)
+                Thread.sleep(400)
                 val now = System.currentTimeMillis()
                 val cur = synchronized(lock) { baseDone }
                 if (now - lastTs >= 1000) {
@@ -186,13 +206,14 @@ class SegmentedDownloader(
                     lastBytes = cur
                     lastTs = now
                 }
-                if (cancel.get()) {
+                if (stop.get() || cancel.get()) {
                     jobs.forEach { it.interrupt() }
                     break
                 }
             }
             jobs.forEach { it.join(3000) }
-            if (cancel.get()) return
+            synchronized(lock) { saveProgress(stateFile, doneMap) }
+            if (stop.get() || cancel.get()) return
             if (total > 0 && dataFile.length() != total) {
                 throw IllegalStateException("size mismatch ${dataFile.length()} != $total")
             }
@@ -211,6 +232,7 @@ class SegmentedDownloader(
             dataFile.delete()
         }
         File(dir, PROGRESS_NAME).delete()
+        File(dir, COMPLETE_FLAG).writeText(task.url)
     }
 
     private fun planSegments(total: Long): List<SegmentRange> {
@@ -228,9 +250,8 @@ class SegmentedDownloader(
         val conn = openConnection(task, true)
         return try {
             val len = conn.contentLengthLong
-            if (len > 0) return len
-            val range = conn.getHeaderField("Content-Range")
-            range?.substringAfter('/')?.toLongOrNull() ?: -1L
+            if (len > 0) len
+            else conn.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: -1L
         } finally {
             runCatching { conn.disconnect() }
         }
@@ -252,11 +273,12 @@ class SegmentedDownloader(
         seg: SegmentRange,
         already: Long,
         raf: RandomAccessFile,
+        stop: AtomicBoolean,
         cancel: AtomicBoolean,
         onDelta: (Long) -> Unit,
     ) {
         if (seg.end == Long.MAX_VALUE) {
-            fetchWhole(task, raf, cancel, onDelta)
+            fetchWhole(task, raf, stop, cancel, onDelta)
             return
         }
         val from = seg.start + already
@@ -270,7 +292,7 @@ class SegmentedDownloader(
                 val buf = ByteArray(BUFFER)
                 var pos = from
                 while (true) {
-                    if (cancel.get()) return
+                    if (stop.get() || cancel.get()) return
                     val n = input.read(buf)
                     if (n <= 0) break
                     synchronized(raf) {
@@ -286,14 +308,20 @@ class SegmentedDownloader(
         }
     }
 
-    private fun fetchWhole(task: DownloadTask, raf: RandomAccessFile, cancel: AtomicBoolean, onDelta: (Long) -> Unit) {
+    private fun fetchWhole(
+        task: DownloadTask,
+        raf: RandomAccessFile,
+        stop: AtomicBoolean,
+        cancel: AtomicBoolean,
+        onDelta: (Long) -> Unit,
+    ) {
         val conn = openConnection(task, false)
         try {
             conn.inputStream.use { input ->
                 val buf = ByteArray(BUFFER)
                 var pos = 0L
                 while (true) {
-                    if (cancel.get()) return
+                    if (stop.get() || cancel.get()) return
                     val n = input.read(buf)
                     if (n <= 0) break
                     synchronized(raf) {
