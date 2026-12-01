@@ -22,6 +22,7 @@ import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.LanguageManager
 import com.github.avbox.osc.util.Probe
+import java.io.File
 import com.github.avbox.osc.download.OfflineStore
 import com.github.avbox.osc.util.VodImages
 import com.whl.quickjs.android.QuickJSLoader
