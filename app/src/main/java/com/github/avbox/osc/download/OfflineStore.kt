@@ -56,6 +56,8 @@ object OfflineStore {
         downloader = d
         _episodes.value = readIndex(root)
         restoreTasks(d)
+        // 先把当前快照同步进 _tasks，避免 collect 之前的入队丢失
+        _tasks.value = d.snapshot()
         scope.launch {
             d.state.collect { list ->
                 _tasks.value = list
@@ -178,6 +180,8 @@ object OfflineStore {
                 fileName = fileName,
             ),
         )
+        _tasks.value = d.snapshot()
+        persistTasks()
         appContext?.let { DownloadService.start(it) }
         pump()
         return key
@@ -209,7 +213,19 @@ object OfflineStore {
 
     private suspend fun runTask(d: SegmentedDownloader, task: DownloadTask) {
         val hls = HlsDownloader(task.headers)
-        if (hls.isHls(task.url)) downloadHls(d, task, hls) else d.run(task.key)
+        // 扩展名不可信：先看 URL，再实际探测内容是不是 m3u8
+        val treatAsHls = hls.isHls(task.url) || runCatching { hls.probeIsPlaylist(task.url) }.getOrDefault(false)
+        if (treatAsHls) {
+            // HLS 产物是 TS 流，文件名必须是 .ts
+            val tsName = task.fileName.substringBeforeLast('.') + ".ts"
+            if (tsName != task.fileName) {
+                d.put(task.copy(fileName = tsName))
+                task = task.copy(fileName = tsName)
+            }
+            downloadHls(d, task, hls)
+        } else {
+            d.run(task.key)
+        }
     }
 
     private suspend fun downloadHls(d: SegmentedDownloader, task: DownloadTask, hls: HlsDownloader) {
@@ -238,8 +254,12 @@ object OfflineStore {
             }
         } catch (t: Throwable) {
             AppLog.e("OfflineStore", t)
+            val msg = t.message ?: t.javaClass.simpleName
             if (d.isStopped(task.key)) d.markExternalPaused(task.key)
-            else d.markExternalFailed(task.key, t.message ?: t.javaClass.simpleName)
+            else if (msg.contains("not a playlist") || msg.contains("empty playlist")) {
+                // 不是播放列表，说明是解析页而不是真实地址
+                d.markExternalFailed(task.key, "该源需要解析，暂不支持直接缓存")
+            } else d.markExternalFailed(task.key, msg)
         } finally {
             d.endExternal(task.key)
         }
