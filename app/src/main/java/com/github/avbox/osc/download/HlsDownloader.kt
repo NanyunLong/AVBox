@@ -2,7 +2,6 @@ package com.github.avbox.osc.download
 
 import com.github.avbox.osc.util.AppLog
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import javax.crypto.Cipher
@@ -26,6 +25,8 @@ class HlsDownloader(private val headers: Map<String, String>) {
         if (lower.contains(".m3u8")) return true
         return contentType?.contains("mpegurl", ignoreCase = true) == true
     }
+
+    fun probeIsPlaylist(url: String): Boolean = HttpFetch.probeIsPlaylist(url, headers)
 
     fun parse(url: String, depth: Int = 0): HlsPlaylist {
         val text = fetchText(url)
@@ -65,10 +66,6 @@ class HlsDownloader(private val headers: Map<String, String>) {
         return HlsPlaylist(segments, variants, keyLine)
     }
 
-    /**
-     * 下载全部分片并按序拼接到 [target]，AES-128 加密流自动解密。
-     * 已存在完整产物时直接复用。
-     */
     fun download(playlist: HlsPlaylist, target: File, onProgress: (Long) -> Unit, isCanceled: () -> Boolean) {
         target.parentFile?.mkdirs()
         val keyCache = HashMap<String, ByteArray>()
@@ -92,7 +89,7 @@ class HlsDownloader(private val headers: Map<String, String>) {
                 }
                 out.write(data)
                 total += data.size
-                onProgress(total.toLong())
+                onProgress(total)
             }
         }
     }
@@ -121,44 +118,9 @@ class HlsDownloader(private val headers: Map<String, String>) {
         }
     }
 
-    fun fetchText(url: String): String = String(fetchBytes(url), Charsets.UTF_8)
+    fun fetchText(url: String): String = HttpFetch.text(url, headers)
 
-    /** 探测地址是不是 m3u8 播放列表（不依赖扩展名，很多源用 .php?url= 之类）。 */
-    fun probeIsPlaylist(url: String): Boolean {
-        return runCatching {
-            val conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = 10000
-            conn.readTimeout = 10000
-            conn.instanceFollowRedirects = true
-            headers.forEach { (k, v) -> runCatching { conn.setRequestProperty(k, v) } }
-            try {
-                if (conn.responseCode !in 200..299) return@runCatching false
-                val head = conn.inputStream.use { input ->
-                    val buf = ByteArray(16)
-                    val n = input.read(buf)
-                    if (n <= 0) "" else String(buf, 0, n, Charsets.UTF_8)
-                }
-                head.trimStart().startsWith("#EXTM3U")
-            } finally {
-                runCatching { conn.disconnect() }
-            }
-        }.getOrDefault(false)
-    }
-
-    fun fetchBytes(url: String): ByteArray {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        conn.instanceFollowRedirects = true
-        headers.forEach { (k, v) -> runCatching { conn.setRequestProperty(k, v) } }
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) error("http $code for $url")
-            return conn.inputStream.use { it.readBytes() }
-        } finally {
-            runCatching { conn.disconnect() }
-        }
-    }
+    fun fetchBytes(url: String): ByteArray = HttpFetch.bytes(url, headers)
 
     private fun absolute(base: String, ref: String): String {
         if (ref.startsWith("http://") || ref.startsWith("https://")) return ref
