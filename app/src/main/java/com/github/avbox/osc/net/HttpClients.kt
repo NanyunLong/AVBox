@@ -94,7 +94,15 @@ object HttpClients {
             AppLog.e("HttpClients", th)
         }
 
-        builder.dns(CustomDns())
+        builder.dns(CachingDns(CustomDns()))
+        // 视频分片会并发拉多个 Range，连接池与并发上限直接影响首帧速度
+        builder.connectionPool(okhttp3.ConnectionPool(32, 5, java.util.concurrent.TimeUnit.MINUTES))
+        builder.dispatcher(
+            okhttp3.Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 16
+            },
+        )
         ItvClient = Probe.call("boot:httpItvClient") { builder.build() }
     }
 

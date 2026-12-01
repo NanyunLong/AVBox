@@ -156,6 +156,51 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(28.dp))
 
+            SettingsGroup(title = "缓存与下载") {
+                SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsSliderRow(
+                        title = "播放缓存大小",
+                        leadingIconRes = R.drawable.ic_tab_offline,
+                        value = com.github.avbox.osc.util.KV.get(
+                            com.github.avbox.osc.util.KVKeys.EXO_CACHE_SIZE_MB,
+                            com.github.avbox.osc.util.KVKeys.EXO_CACHE_SIZE_MB_DEFAULT,
+                        ).toFloat(),
+                        valueRange = 128f..4096f,
+                        steps = 30,
+                        valueText = "${com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.EXO_CACHE_SIZE_MB, com.github.avbox.osc.util.KVKeys.EXO_CACHE_SIZE_MB_DEFAULT)} MB",
+                        onValueChange = { v ->
+                            com.github.avbox.osc.util.KV.put(
+                                com.github.avbox.osc.util.KVKeys.EXO_CACHE_SIZE_MB,
+                                v.roundToInt().coerceIn(128, 4096),
+                            )
+                        },
+                        onValueChangeFinished = {},
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsSliderRow(
+                        title = "离线下载并发",
+                        leadingIconRes = R.drawable.ic_tab_offline,
+                        value = com.github.avbox.osc.util.KV.get(
+                            com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY,
+                            2,
+                        ).toFloat(),
+                        valueRange = 1f..5f,
+                        steps = 3,
+                        valueText = "同时 ${com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 2)} 集",
+                        onValueChange = { v ->
+                            com.github.avbox.osc.util.KV.put(
+                                com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY,
+                                v.roundToInt().coerceIn(1, 5),
+                            )
+                        },
+                        onValueChangeFinished = {},
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+
             SettingsGroup(title = stringResource(R.string.settings_group_play_behavior)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(

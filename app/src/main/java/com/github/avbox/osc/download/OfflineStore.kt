@@ -30,7 +30,8 @@ object OfflineStore {
     private const val ROOT = "offline"
     private const val INDEX_FILE = "index.json"
     private const val TASKS_FILE = "tasks.json"
-    private const val MAX_CONCURRENT = 2
+    private val maxConcurrent: Int
+        get() = com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 2).coerceIn(1, 5)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
@@ -170,7 +171,7 @@ object OfflineStore {
         if (existing != null && existing.state != TaskState.FAILED && existing.state != TaskState.CANCELED) return key
         val hls = HlsDownloader(headers)
         val isHls = hls.isHls(url)
-        val fileName = if (isHls) "$key.mp4" else guessFileName(key, url)
+        val fileName = if (isHls) "$key.ts" else guessFileName(key, url)
         d.enqueue(
             DownloadTask(
                 key = key,
@@ -182,6 +183,7 @@ object OfflineStore {
             ),
         )
         pump()
+        appContext?.let { DownloadService.start(it) }
         return key
     }
 
@@ -195,7 +197,7 @@ object OfflineStore {
         val d = requireDownloader()
         val pending = d.snapshot().filter { it.state == TaskState.QUEUED || it.state == TaskState.PAUSED }
         for (task in pending) {
-            if (running.size >= MAX_CONCURRENT) break
+            if (running.size >= maxConcurrent) break
             if (!running.add(task.key)) continue
             scope.launch {
                 try {

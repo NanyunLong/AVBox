@@ -2,7 +2,10 @@
 
 package com.github.avbox.osc.ui.page
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,17 +33,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.github.avbox.osc.download.OfflineStore
 import com.github.avbox.osc.download.DownloadTask
 import com.github.avbox.osc.download.OfflineEpisode
+import com.github.avbox.osc.download.OfflineStore
 import com.github.avbox.osc.download.TaskState
+import com.github.avbox.osc.util.KV
+import java.io.File
 
 @Composable
 fun OfflinePage(contentPadding: PaddingValues, onPlay: (OfflineEpisode) -> Unit) {
@@ -50,33 +61,7 @@ fun OfflinePage(contentPadding: PaddingValues, onPlay: (OfflineEpisode) -> Unit)
     val grouped = episodes.groupBy { it.vodName }
 
     if (episodes.isEmpty() && active.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Filled.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "暂无离线缓存",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "在详情页长按选集即可缓存到本地",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        EmptyOffline()
         return
     }
 
@@ -91,16 +76,50 @@ fun OfflinePage(contentPadding: PaddingValues, onPlay: (OfflineEpisode) -> Unit)
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (active.isNotEmpty()) {
-            item { SectionTitle("正在下载") }
-            items(active, key = { it.key }) { task ->
-                ActiveTaskRow(task)
-            }
+            item { SectionTitle("正在下载 ${active.size}") }
+            items(active, key = { it.key }) { task -> ActiveTaskRow(task) }
         }
-        grouped.forEach { (vodName, list) ->
-            item { SectionTitle(vodName) }
-            items(list, key = { it.key }) { ep ->
+        grouped.entries.sortedByDescending { it.value.size }.forEach { (vodName, list) ->
+            item(key = "hdr-$vodName") {
+                VodGroupHeader(
+                    vodName = vodName,
+                    count = list.size,
+                    totalBytes = list.sumOf { it.totalBytes },
+                    onPlayAll = { list.firstOrNull()?.let(onPlay) },
+                )
+            }
+            items(list.sortedBy { it.episodeName }, key = { it.key }) { ep ->
                 OfflineRow(ep, onPlay)
             }
+        }
+    }
+}
+
+@Composable
+private fun EmptyOffline() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Filled.Download,
+                contentDescription = null,
+                modifier = Modifier.size(56.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "暂无离线缓存",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "在详情页点「缓存」或长按选集即可下载到本地",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -117,7 +136,61 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
+private fun VodGroupHeader(
+    vodName: String,
+    count: Int,
+    totalBytes: Long,
+    onPlayAll: () -> Unit,
+) {
+    var expanded by remember(vodName) { mutableStateOf(true) }
+    val rotation by animateFloatAsState(if (expanded) 0f else -90f, label = "chev")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.ExpandMore,
+            contentDescription = null,
+            modifier = Modifier
+                .size(20.dp)
+                .rotate(rotation)
+                .clickable { expanded = !expanded },
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.size(6.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = vodName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$count 集 · ${formatBytes(totalBytes)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onPlayAll) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = "播放", tint = MaterialTheme.colorScheme.primary)
+        }
+        IconButton(onClick = {
+            OfflineStore.episodes.value.filter { it.vodName == vodName }.forEach {
+                OfflineStore.deleteOffline(it.key)
+            }
+        }) {
+            Icon(Icons.Filled.Delete, contentDescription = "删除该剧缓存")
+        }
+    }
+    AnimatedVisibility(visible = expanded) { Spacer(Modifier.height(2.dp)) }
+}
+
+@Composable
 private fun ActiveTaskRow(task: DownloadTask) {
+    val running = task.state == TaskState.RUNNING
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -137,6 +210,7 @@ private fun ActiveTaskRow(task: DownloadTask) {
                     text = buildString {
                         append(task.vodName)
                         if (task.state == TaskState.PAUSED) append(" · 已暂停")
+                        if (task.state == TaskState.QUEUED) append(" · 排队中")
                         if (task.speedBps > 0) append(" · ").append(formatSpeed(task.speedBps))
                         if (task.totalBytes > 0) {
                             append(" · ").append(formatBytes(task.doneBytes))
@@ -147,6 +221,14 @@ private fun ActiveTaskRow(task: DownloadTask) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = {
+                if (running) OfflineStore.pause(task.key) else OfflineStore.resume(task.key)
+            }) {
+                Icon(
+                    if (running) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (running) "暂停" else "继续",
                 )
             }
             IconButton(onClick = { OfflineStore.cancel(task.key) }) {
@@ -175,12 +257,14 @@ private fun ActiveTaskRow(task: DownloadTask) {
 
 @Composable
 private fun OfflineRow(ep: OfflineEpisode, onPlay: (OfflineEpisode) -> Unit) {
+    val savedPos = remember(ep.key) { readPosition(ep) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .clickable { onPlay(ep) }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -197,18 +281,33 @@ private fun OfflineRow(ep: OfflineEpisode, onPlay: (OfflineEpisode) -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = formatBytes(ep.totalBytes),
+                text = if (savedPos > 0L) {
+                    "${formatBytes(ep.totalBytes)} · 已看到 ${formatClock(savedPos)}"
+                } else {
+                    formatBytes(ep.totalBytes)
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        IconButton(onClick = { onPlay(ep) }) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = "播放")
         }
         IconButton(onClick = { OfflineStore.deleteOffline(ep.key) }) {
             Icon(Icons.Filled.Delete, contentDescription = "删除")
         }
     }
+}
+
+private fun readPosition(ep: OfflineEpisode): Long {
+    val key = "offline.progress." + File(ep.fileName).name
+    return KV.get(key, 0L)
+}
+
+internal fun formatClock(ms: Long): String {
+    if (ms <= 0) return "00:00"
+    val total = ms / 1000
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val sec = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
 }
 
 internal fun formatBytes(bytes: Long): String {

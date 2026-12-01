@@ -79,6 +79,25 @@ internal fun EpisodeRow(
     currentFlag: String?,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var showCacheDialog by remember { mutableStateOf(false) }
+    if (showCacheDialog) {
+        CacheEpisodeDialog(
+            info = info,
+            episodes = episodes,
+            currentIndex = playIndex,
+            alreadyCached = { vm.isCached(it) },
+            onDismiss = { showCacheDialog = false },
+            onConfirm = { list ->
+                showCacheDialog = false
+                val n = vm.cacheEpisodes(list)
+                android.widget.Toast.makeText(
+                    context,
+                    if (n > 0) "已加入缓存队列 $n 集" else "没有可缓存的地址",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            },
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -112,16 +131,7 @@ internal fun EpisodeRow(
             PillAction(
                 iconRes = R.drawable.ic_tab_offline,
                 text = "缓存",
-                onClick = {
-                    val total = episodes.size
-                    if (total == 0) return@PillAction
-                    vm.cacheEpisodes((0 until total).toList())
-                    android.widget.Toast.makeText(
-                        context,
-                        "已加入缓存队列 $total 集",
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
-                },
+                onClick = { showCacheDialog = true },
             )
             Spacer(Modifier.width(2.dp))
             PillAction(

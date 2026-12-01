@@ -1082,8 +1082,20 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         val list = info.seriesMap?.get(info.playFlag) ?: return
         if (position < 0 || position >= list.size) return
         if (position != manualLineSwitchTargetIndex) manualLineSwitchPending = false
+        warmUpEpisode(info, position)
         commitVodInfo(info.copy(playIndex = position))
         onPlayRequested(DetailPlaybackEntry.Episode)
+    }
+
+    /**
+     * 点击选集先做一次 TCP/TLS 预连接，等解析出地址时握手已完成，首帧明显更快。
+     */
+    private fun warmUpEpisode(info: VodInfo, position: Int) {
+        runCatching {
+            val series = info.seriesMap?.get(info.playFlag)?.getOrNull(position) ?: return
+            val url = series.url?.takeIf { it.startsWith("http") } ?: return
+            com.github.avbox.osc.net.Preconnect.warm(url, headerMapForCurrentSource())
+        }.onFailure { com.github.avbox.osc.util.AppLog.e("DetailViewModel", it) }
     }
 
     /**

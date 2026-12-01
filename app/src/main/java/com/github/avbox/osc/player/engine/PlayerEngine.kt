@@ -79,6 +79,11 @@ class PlayerEngine(
 
     private val appContext: Context = context.applicationContext
 
+    private companion object {
+        const val BUFFER_FOR_PLAYBACK_MS = 800
+        const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
+    }
+
     val mediaSources = MediaSources(appContext, config.okHttpClient)
 
     private val videoRenderers = ArrayList<Renderer>()
@@ -289,9 +294,12 @@ class PlayerEngine(
             .setBufferDurationsMs(
                 DefaultLoadControl.DEFAULT_MIN_BUFFER_MS * bufferTimes,
                 DefaultLoadControl.DEFAULT_MAX_BUFFER_MS * bufferTimes,
-                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+                // 首帧门槛从 2500ms 降到 800ms，起播明显更快
+                BUFFER_FOR_PLAYBACK_MS,
+                // 卡顿后恢复门槛也一并降低，减少二次等待
+                BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
             )
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         AppLog.i("echo-exo-low-memory-load-control")
 
