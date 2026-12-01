@@ -183,6 +183,7 @@ class DanmakuApi {
             val episodeQuery = getEpisodeQuery(simpleEpisode, queryMode)
             val searchUrl = baseUrl + "/api/v2/search/episodes?anime=" + encode(simpleName) +
                     (if (TextUtils.isEmpty(episodeQuery)) "" else "&episode=" + encode(episodeQuery))
+            AppLog.i("echo-danmaku search: name=$simpleName episode=$simpleEpisode query=$episodeQuery url=$searchUrl")
             val body = try {
                 builtinSearchText(searchUrl, seq)
             } catch (e: IOException) {
@@ -197,6 +198,7 @@ class DanmakuApi {
                 return if (nextMode >= 0) searchBuiltin(apiUrl, name, episode, seq, nextMode)
                 else searchBuiltinAnime(baseUrl, simpleName, simpleEpisode, seq)
             }
+            AppLog.i("echo-danmaku search result: match=${episodeMatch?.id} title=${episodeMatch?.title}")
             if (episodeMatch != null && !TextUtils.isEmpty(episodeMatch.id)) {
                 return loadBuiltinComment(baseUrl, simpleName, simpleEpisode, episodeMatch, seq)
             }
