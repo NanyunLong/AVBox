@@ -804,11 +804,11 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         searchToken = SEARCH_SEQ.incrementAndGet()
         val myToken = searchToken
         val tokenStr = "detail_$myToken"
-        val checked = SearchHelper.getSourcesForSearch()
         val home = ApiConfig.get().homeSourceBean()
+        // 换源要穷举所有可搜索源，不受「搜索设置里勾选的源」限制，
+        // 否则别的源明明有同名影片也不会出现在换源列表里。
         val sources = ApiConfig.get().getSourceBeanList()
             .filter { it.isSearchable() && it.key != sourceKey }
-            .filter { checked == null || checked.containsKey(it.key) }
             .sortedBy { it.key != home.key }
         _sourcesSearching.value = sources.isNotEmpty()
         if (sources.isEmpty()) return
