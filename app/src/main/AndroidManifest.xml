@@ -77,6 +77,10 @@
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize" />
         <activity
+            android:name=".ui.OfflinePlayActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:supportsPictureInPicture="true" />
+        <activity
             android:name=".ui.MusicPlayerActivity"
             android:configChanges="orientation|screenSize" />
         <activity

@@ -1085,6 +1085,43 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         onPlayRequested(DetailPlaybackEntry.Episode)
     }
 
+    /**
+     * 把当前线路的指定集数加入离线缓存队列。
+     * 返回实际入队的集数，0 表示没有可缓存的地址。
+     */
+    fun cacheEpisodes(positions: Collection<Int>): Int {
+        val info = vodInfo ?: return 0
+        val list = info.seriesMap?.get(info.playFlag) ?: return 0
+        val name = info.name ?: return 0
+        val headers = headerMapForCurrentSource()
+        var count = 0
+        positions.forEach { idx ->
+            val series = list.getOrNull(idx) ?: return@forEach
+            val url = series.url ?: return@forEach
+            val epName = series.name ?: (idx + 1).toString()
+            if (url.isBlank()) return@forEach
+            DownloadManager.enqueue(name, epName, url, headers)
+            count++
+        }
+        return count
+    }
+
+    fun isCached(position: Int): Boolean {
+        val info = vodInfo ?: return false
+        val list = info.seriesMap?.get(info.playFlag) ?: return false
+        val series = list.getOrNull(position) ?: return false
+        val epName = series.name ?: return false
+        return DownloadManager.isOffline(info.name ?: return false, epName)
+    }
+
+    private fun headerMapForCurrentSource(): Map<String, String> {
+        return runCatching {
+            val key = vodInfo?.sourceKey ?: return emptyMap()
+            val bean = ApiConfig.get().getSource(key) ?: return emptyMap()
+            bean.header ?: emptyMap()
+        }.getOrElse { emptyMap() }
+    }
+
     fun onFlagClick(flagName: String) {
         val info = vodInfo ?: return
         if (info.playFlag == flagName) return

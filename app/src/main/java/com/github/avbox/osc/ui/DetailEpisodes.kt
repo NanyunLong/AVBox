@@ -1,9 +1,12 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.github.avbox.osc.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +78,7 @@ internal fun EpisodeRow(
     playIndex: Int,
     currentFlag: String?,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -103,6 +107,21 @@ internal fun EpisodeRow(
                 },
                 text = stringResource(if (info.reverseSort) R.string.detail_order_asc else R.string.detail_order_desc),
                 onClick = { vm.toggleReverse() },
+            )
+            Spacer(Modifier.width(2.dp))
+            PillAction(
+                iconRes = R.drawable.ic_tab_offline,
+                text = "缓存",
+                onClick = {
+                    val total = episodes.size
+                    if (total == 0) return@PillAction
+                    vm.cacheEpisodes((0 until total).toList())
+                    android.widget.Toast.makeText(
+                        context,
+                        "已加入缓存队列 $total 集",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
             )
             Spacer(Modifier.width(2.dp))
             PillAction(
@@ -160,6 +179,14 @@ internal fun EpisodeRow(
                         selected = index == playIndex,
                         onClick = { vm.onEpisodeClick(index) },
                         modifier = Modifier.fillParentMaxWidth(),
+                        onLongClick = {
+                            val n = vm.cacheEpisodes(listOf(index))
+                            android.widget.Toast.makeText(
+                                context,
+                                if (n > 0) "已缓存：${ep.name ?: (index + 1)}" else "该集暂无可缓存地址",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        },
                     )
                 }
             }
@@ -263,6 +290,7 @@ private fun EpisodeNameCard(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
     Box(
@@ -275,7 +303,10 @@ private fun EpisodeNameCard(
                     Modifier
                 },
             )
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {

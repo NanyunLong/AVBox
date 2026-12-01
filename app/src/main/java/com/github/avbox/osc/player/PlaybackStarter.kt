@@ -7,6 +7,7 @@ import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.AppGraph
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.data.WatchProgressStore
+import com.github.avbox.osc.download.DownloadManager
 import com.github.avbox.osc.player.core.SlowOpenSignal
 import com.github.avbox.osc.player.engine.MediaSources
 import com.github.avbox.osc.player.engine.SourcePolicy
@@ -401,7 +402,26 @@ class PlaybackStarter(private val host: Host) {
                 host.cancelPlayTimeout()
                 return@launch
             }
-            host.view()?.startVideoPlayback(targetUrl, headers, forceExoPlayer)
+            host.view()?.startVideoPlayback(offlinePathOf(finalUrl) ?: targetUrl, headers, forceExoPlayer)
+        }
+    }
+
+    /**
+     * 若当前集已缓存到本地，返回本地绝对路径，让播放器直接读文件。
+     */
+    private fun offlinePathOf(url: String): String? {
+        return try {
+            val vod = host.vod() ?: return null
+            val name = vod.name ?: return null
+            val map = vod.seriesMap ?: return null
+            val list = map[vod.playFlag] ?: return null
+            val idx = vod.playIndex
+            if (idx < 0 || idx >= list.size) return null
+            val epName = list[idx].name ?: return null
+            DownloadManager.findLocal(name, epName)
+        } catch (t: Throwable) {
+            AppLog.e("PlaybackStarter", t)
+            null
         }
     }
 

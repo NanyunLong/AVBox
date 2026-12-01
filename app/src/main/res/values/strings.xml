@@ -204,6 +204,7 @@
     <string name="tab_home">首页</string>
     <string name="tab_records">记录</string>
     <string name="tab_following">追剧</string>
+    <string name="tab_offline">缓存</string>
     <string name="tab_mine">我的</string>
     <string name="weekday_mon">周一</string>
     <string name="weekday_tue">周二</string>

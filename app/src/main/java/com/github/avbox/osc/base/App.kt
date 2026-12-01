@@ -22,6 +22,7 @@ import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.LanguageManager
 import com.github.avbox.osc.util.Probe
+import com.github.avbox.osc.download.DownloadManager
 import com.github.avbox.osc.util.VodImages
 import com.whl.quickjs.android.QuickJSLoader
 
@@ -70,6 +71,8 @@ class App : Application() {
                 .setSupportSubunits(Subunits.MM)
         }
         bootMark("autoSize")
+        Probe.trace("boot:downloadManager") { DownloadManager.init(this) }
+        bootMark("downloadManager")
         Probe.trace("boot:quickJSLoader") { loadQuickJs() }
         bootMark("quickJSLoader")
         Probe.trace("boot:vodImages") { VodImages.init() }

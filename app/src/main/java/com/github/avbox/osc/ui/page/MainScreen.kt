@@ -90,6 +90,7 @@ import kotlinx.coroutines.launch
 private enum class AppTab(@StringRes val labelRes: Int, @DrawableRes val icon: Int) {
     HOME(R.string.tab_home, R.drawable.ic_tab_home),
     RECORDS(R.string.tab_records, R.drawable.ic_tab_records),
+    OFFLINE(R.string.tab_offline, R.drawable.ic_tab_offline),
     FOLLOWING(R.string.tab_following, R.drawable.ic_tab_following),
     SETTINGS(R.string.tab_mine, R.drawable.ic_tab_mine),
 }
@@ -315,6 +316,9 @@ private fun MainContent() {
                             when (AppTab.entries[page]) {
                                 AppTab.HOME -> HomePage(homeViewModel, pageContentPadding)
                                 AppTab.RECORDS -> RecordsPage(contentPadding = pageContentPadding)
+                                AppTab.OFFLINE -> OfflinePage(pageContentPadding) { ep ->
+                                    OfflinePlayer.play(context, ep)
+                                }
                                 AppTab.FOLLOWING -> FollowingPage(contentPadding = pageContentPadding)
                                 AppTab.SETTINGS -> SettingsPage(contentPadding = pageContentPadding)
                             }
