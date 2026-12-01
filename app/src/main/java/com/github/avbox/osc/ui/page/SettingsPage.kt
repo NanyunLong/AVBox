@@ -294,7 +294,13 @@ fun SettingsPage(
                             if (index == 0) context.getString(R.string.common_off) else name
                         },
                         selectedIndex = uiConfig.dohIndex,
-                        onSelect = { idx -> UiSettingsState.dohIndex = idx },
+                        onSelect = { idx ->
+                            UiSettingsState.dohIndex = idx
+                            // 立即重建 HTTP 客户端，让新 DoH 马上生效，无需重启
+                            runCatching { HttpClients.init() }
+                                .onFailure { com.github.avbox.osc.util.AppLog.e("SettingsPage", it) }
+                            Toast.makeText(context, "已切换 DNS，立即生效", Toast.LENGTH_SHORT).show()
+                        },
                     )
                 }
             }

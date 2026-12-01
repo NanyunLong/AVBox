@@ -39,7 +39,18 @@ object HttpClients {
     private const val dnsConfigJson = ("["
             + "{\"name\": \"腾讯\", \"url\": \"https://doh.pub/dns-query\"}," // i18n: keep(DNS 配置数据)
             + "{\"name\": \"阿里\", \"url\": \"https://dns.alidns.com/dns-query\"}," // i18n: keep(DNS 配置数据)
-            + "{\"name\": \"360\", \"url\": \"https://doh.360.cn/dns-query\"}"
+            + "{\"name\": \"360\", \"url\": \"https://doh.360.cn/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"DNSPod\", \"url\": \"https://dns.pub/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"阿里(IPv6)\", \"url\": \"https://dns.alidns.com/resolve\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"Cloudflare\", \"url\": \"https://cloudflare-dns.com/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"Cloudflare(备用)\", \"url\": \"https://1.1.1.1/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"Google\", \"url\": \"https://dns.google/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"Quad9\", \"url\": \"https://dns.quad9.net/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"AdGuard\", \"url\": \"https://dns.adguard-dns.com/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"OpenDNS\", \"url\": \"https://doh.opendns.com/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"NextDNS\", \"url\": \"https://dns.nextdns.io/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"台湾中华电信\", \"url\": \"https://dns.hinet.net/dns-query\"}," // i18n: keep(DNS 配置数据)
+            + "{\"name\": \"日本 IIJ\", \"url\": \"https://public.dns.iij.jp/dns-query\"}" // i18n: keep(DNS 配置数据)
             + "]")
 
     @JvmField
@@ -376,7 +387,11 @@ object HttpClients {
     }
 
     @JvmStatic
+    @Synchronized
     fun init() {
+        // 运行期切换 DNS 时复用同一批连接池/线程池，避免泄漏
+        val sharedPool = defaultClient?.connectionPool
+        val sharedDispatcher = defaultClient?.dispatcher
         Probe.step("httpDohClient") { initDnsOverHttps() }
 
         val builder = OkHttpClient.Builder()
@@ -395,6 +410,8 @@ object HttpClients {
             }
         }
 
+        sharedPool?.let { builder.connectionPool(it) }
+        sharedDispatcher?.let { builder.dispatcher(it) }
         val okHttpClient = builder.build()
         okHttpClient.dispatcher.maxRequestsPerHost = 10
 
