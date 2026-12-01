@@ -9,7 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,7 +39,7 @@ import com.github.avbox.osc.data.SkipMemory
  * 片头跳过按钮：仅在开播前 [introMs] 内出现，点一次记住并跳到片头结束。
  */
 @Composable
-fun BoxScopeIntroSkip(
+fun IntroSkipOverlay(
     positionMs: Long,
     durationMs: Long,
     title: String?,
@@ -56,13 +56,16 @@ fun BoxScopeIntroSkip(
             positionMs in 1_000L until threshold &&
             durationMs > threshold + 30_000L
     }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(end = 16.dp, bottom = 96.dp),
+        contentAlignment = Alignment.BottomEnd,
+    ) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 2 },
         exit = fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { it / 2 },
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(end = 16.dp, bottom = 96.dp),
     ) {
         Row(
             modifier = Modifier
@@ -91,6 +94,7 @@ fun BoxScopeIntroSkip(
                 fontWeight = FontWeight.Medium,
             )
         }
+    }
     }
 }
 
