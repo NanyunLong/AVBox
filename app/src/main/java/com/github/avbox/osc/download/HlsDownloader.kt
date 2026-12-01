@@ -123,6 +123,28 @@ class HlsDownloader(private val headers: Map<String, String>) {
 
     fun fetchText(url: String): String = String(fetchBytes(url), Charsets.UTF_8)
 
+    /** 探测地址是不是 m3u8 播放列表（不依赖扩展名，很多源用 .php?url= 之类）。 */
+    fun probeIsPlaylist(url: String): Boolean {
+        return runCatching {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
+            conn.instanceFollowRedirects = true
+            headers.forEach { (k, v) -> runCatching { conn.setRequestProperty(k, v) } }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching false
+                val head = conn.inputStream.use { input ->
+                    val buf = ByteArray(16)
+                    val n = input.read(buf)
+                    if (n <= 0) "" else String(buf, 0, n, Charsets.UTF_8)
+                }
+                head.trimStart().startsWith("#EXTM3U")
+            } finally {
+                runCatching { conn.disconnect() }
+            }
+        }.getOrDefault(false)
+    }
+
     fun fetchBytes(url: String): ByteArray {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15000
