@@ -35,14 +35,14 @@ object DirectLink {
         val series = list.getOrNull(info.playIndex) ?: return null
         val raw = series.url?.takeIf { it.isNotBlank() } ?: return null
         // 播放链路已经解析出的真实地址优先（NBY- 之类推送码只有它能解开）
-        val resolved = com.github.avbox.osc.data.ResolvedUrlStore.get(info.name, series.name)
-        if (resolved != null) {
+        val played = com.github.avbox.osc.data.ResolvedUrlStore.get(info.name, series.name)
+        if (played != null) {
             val headers0 = runCatching {
                 com.github.avbox.osc.api.ApiConfig.get().getSource(info.sourceKey)
                     ?.header.orEmpty()
                     .filterKeys { HeaderGuard.isSendable(it, "x") }
             }.getOrElse { emptyMap() }
-            return Result(resolved, headers0, true)
+            return Result(played, headers0, true)
         }
         val headers = runCatching {
             com.github.avbox.osc.api.ApiConfig.get().getSource(info.sourceKey)
