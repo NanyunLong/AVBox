@@ -148,7 +148,7 @@ class DownloadService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val mgr = context.getSystemService(NotificationManager::class.java)
                     if (mgr != null && !mgr.areNotificationsEnabled()) {
-                        com.github.avbox.osc.util.PermissionHelper.requestNotificationIfNeeded(context)
+                        com.github.avbox.osc.util.PermissionHelper.requestNotificationIfNeeded(context as? android.app.Activity)
                     }
                 }
             }.onFailure { AppLog.e("DownloadService", it) }
