@@ -9,6 +9,7 @@ import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.base.BaseActivity
 import com.github.avbox.osc.player.PlaybackService
 import com.github.avbox.osc.ui.page.MainScreen
+import androidx.compose.runtime.remember
 import com.github.avbox.osc.ui.theme.AVBoxTheme
 import com.github.avbox.osc.ui.theme.AppThemeState
 import com.github.avbox.osc.util.PermissionHelper
@@ -72,6 +73,10 @@ class MainActivity : BaseActivity() {
         PermissionHelper.requestNotificationIfNeeded(this)
         findViewById<ComposeView>(R.id.compose_view).setContent {
             AVBoxTheme {
+                val splashDone = remember { androidx.compose.runtime.mutableStateOf(false) }
+                if (!splashDone.value) {
+                    com.github.avbox.osc.ui.SplashOverlay(onFinished = { splashDone.value = true })
+                }
                 MainScreen()
             }
         }
