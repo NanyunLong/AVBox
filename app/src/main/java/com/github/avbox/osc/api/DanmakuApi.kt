@@ -54,8 +54,12 @@ class DanmakuApi {
         }
 
         private val TAG = DanmakuApi::class.java.simpleName
-        // 旧内置接口 logvardanmu.konfan.cn 已失效（返回 Not found），换用同一 API 规范的可用节点
+        // 旧内置接口 logvardanmu.konfan.cn 已失效；这里按顺序尝试多个同规范节点
         private const val BUILTIN_API = "https://danmaku-api.vercel.app"
+
+        private val BUILTIN_CANDIDATES = arrayOf(
+            "https://danmaku-api.vercel.app",
+        )
         private val BUILTIN_TIMEOUT = TimeUnit.SECONDS.toMillis(20)
         private const val BUILTIN_MAX_RETRY = 2
         private const val EPISODE_QUERY_NUMBER = 0
@@ -166,15 +170,21 @@ class DanmakuApi {
         }
 
         private suspend fun searchBuiltinList(apiUrl: String, name: String?, seq: Int): List<DanmuSearchResult> {
-            val baseUrl = normalizeBaseUrl(apiUrl)
-            val searchUrl = baseUrl + "/api/v2/search/episodes?anime=" + encode(Trans.t2s(name ?: ""))
-            AppLog.i("echo-danmaku list search: $searchUrl")
-            com.github.avbox.osc.util.DiagLog.i("DANMU", "list search url=$searchUrl")
-            val body = requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), searchUrl, TAG), seq, true)
-            val list = parseBuiltinSearchList(body, baseUrl)
-            AppLog.i("echo-danmaku list result: ${list.size} items, bodyLen=${body.length}")
-            com.github.avbox.osc.util.DiagLog.i("DANMU", "list result=${list.size} bodyLen=${body.length}")
-            return list
+            val bases = if (apiUrl == BUILTIN_API || apiUrl.isBlank()) BUILTIN_CANDIDATES else arrayOf(apiUrl)
+            for (base in bases) {
+                try {
+                    val baseUrl = normalizeBaseUrl(base)
+                    val searchUrl = baseUrl + "/api/v2/search/episodes?anime=" + encode(Trans.t2s(name ?: ""))
+                    com.github.avbox.osc.util.DiagLog.i("DANMU", "list search url=$searchUrl")
+                    val body = requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), searchUrl, TAG), seq, true)
+                    val list = parseBuiltinSearchList(body, baseUrl)
+                    com.github.avbox.osc.util.DiagLog.i("DANMU", "list ok base=$base count=${list.size} len=${body.length}")
+                    if (list.isNotEmpty()) return list
+                } catch (t: Throwable) {
+                    com.github.avbox.osc.util.DiagLog.e("DANMU", "list fail base=$base", t)
+                }
+            }
+            return emptyList()
         }
 
         private suspend fun searchBuiltin(apiUrl: String, name: String?, episode: String?, seq: Int): String? {
