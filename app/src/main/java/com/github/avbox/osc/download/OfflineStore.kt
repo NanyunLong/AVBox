@@ -237,6 +237,7 @@ object OfflineStore {
         // 扩展名不可信：先看 URL，再实际探测内容是不是 m3u8
         val treatAsHls = hls.isHls(source.url) ||
             runCatching { hls.probeIsPlaylist(source.url) }.getOrDefault(false)
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "runTask ${source.episodeName} isHls=$treatAsHls")
         if (treatAsHls) {
             // HLS 产物是 TS 流，文件名必须是 .ts
             val tsName = source.fileName.substringBeforeLast('.') + ".ts"
@@ -259,7 +260,9 @@ object OfflineStore {
         val out = File(dir, task.fileName)
         val tmp = File(dir, task.fileName + ".tmp")
         try {
+            com.github.avbox.osc.util.DiagLog.i("CACHE", "hls parse start ${task.episodeName}")
             val playlist = hls.parse(task.url)
+            com.github.avbox.osc.util.DiagLog.i("CACHE", "hls segments=${playlist.segments.size}")
             hls.download(
                 playlist,
                 tmp,
@@ -278,6 +281,7 @@ object OfflineStore {
             }
         } catch (t: Throwable) {
             AppLog.e("OfflineStore", t)
+            com.github.avbox.osc.util.DiagLog.e("CACHE", "hls fail ${task.episodeName}", t)
             val msg = t.message ?: t.javaClass.simpleName
             if (d.isStopped(task.key)) d.markExternalPaused(task.key)
             else if (msg.contains("not a playlist") || msg.contains("empty playlist")) {
