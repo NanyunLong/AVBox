@@ -86,6 +86,7 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
             canChangePosition = host.gestureCanChangePosition(),
             enableInNormal = host.gestureEnableInNormal(),
             fullScreen = host.state.playerState == BasePlayerView.PLAYER_FULL_SCREEN,
+            pipMode = host.state.pipMode,
             locked = host.isLocked,
             // 竖屏全屏也允许手势：只在「详情页内嵌小窗」时才禁用
             previewMode = host.state.previewMode &&
