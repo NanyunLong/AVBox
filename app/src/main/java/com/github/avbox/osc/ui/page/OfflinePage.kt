@@ -212,7 +212,17 @@ private fun ActiveTaskRow(task: DownloadTask) {
                     text = buildString {
                         append(task.vodName)
                         if (task.state == TaskState.PAUSED) append(" · 已暂停")
-                        if (task.state == TaskState.QUEUED) append(" · 排队中")
+                        if (task.state == TaskState.QUEUED) {
+                            if (task.doneBytes > 0) append(" · 下载中")
+                            else append(" · 排队中")
+                        }
+                        if (task.state == TaskState.RUNNING && task.doneBytes > 0) {
+                            append(" · ").append(formatBytes(task.doneBytes))
+                            if (task.totalBytes > 0) {
+                                append("/").append(formatBytes(task.totalBytes))
+                                append(" (").append((task.progress * 100).toInt()).append("%)")
+                            }
+                        }
                         if (task.state == TaskState.FAILED) {
                             append(" · 失败")
                             task.error?.takeIf { it.isNotBlank() }?.let { append("：").append(it) }
