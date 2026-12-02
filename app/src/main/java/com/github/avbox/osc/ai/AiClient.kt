@@ -179,6 +179,81 @@ object AiClient {
         }.getOrDefault(emptyList())
     }
 
+    /** 思考等级 0=快 1=标准 2=深度，映射到 reasoning_effort / temperature。 */
+    fun thinkingLevel(): Int = KV.get(KVKeys.AI_THINKING_LEVEL, 1).coerceIn(0, 2)
+
+    /** 多模态对话：text 为文字，imageBase64 可选（data URI 或纯 base64）。 */
+    suspend fun chatWithImage(
+        prompt: String,
+        system: String? = null,
+        imageBase64: String? = null,
+        maxTokens: Int = 900,
+    ): String? {
+        val c = config()
+        if (!c.enabled || c.baseUrl.isEmpty() || c.model.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val messages = JSONArray()
+                if (!system.isNullOrBlank()) {
+                    messages.put(JSONObject().apply {
+                        put("role", "system"); put("content", system)
+                    })
+                }
+                val userContent = JSONObject()
+                userContent.put("type", "text")
+                userContent.put("text", prompt)
+                val contentArr = JSONArray()
+                contentArr.put(userContent)
+                if (!imageBase64.isNullOrBlank()) {
+                    val uri = if (imageBase64.startsWith("data:")) imageBase64
+                        else "data:image/jpeg;base64,$imageBase64"
+                    contentArr.put(JSONObject().apply {
+                        put("type", "image_url")
+                        put("image_url", JSONObject().apply {
+                            put("url", uri)
+                            put("detail", "auto")
+                        })
+                    })
+                }
+                messages.put(JSONObject().apply {
+                    put("role", "user")
+                    put("content", contentArr)
+                })
+                val body = JSONObject().apply {
+                    put("model", c.model)
+                    put("messages", messages)
+                    put("temperature", when (thinkingLevel()) { 0 -> 0.1; 2 -> 0.7; else -> 0.4 })
+                    put("max_tokens", maxTokens)
+                    put("stream", false)
+                    put("reasoning_effort", when (thinkingLevel()) {
+                        0 -> "low"
+                        2 -> "high"
+                        else -> "medium"
+                    })
+                }
+                val req = Request.Builder()
+                    .url(endpoint(c.baseUrl))
+                    .apply { if (c.apiKey.isNotEmpty()) header("Authorization", "Bearer ${c.apiKey}") }
+                    .header("Content-Type", "application/json")
+                    .post(body.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                client(c.timeoutSec).newCall(req).execute().use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        AppLog.e("AiClient", "http ${resp.code}: ${text.take(200)}", null)
+                        return@runCatching null
+                    }
+                    val root = JSONObject(text)
+                    val choices = root.optJSONArray("choices")
+                    val answer = choices?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim()
+                    // 部分模型把思考结果放在 reasoning_content，正文在 content
+                    if (!answer.isNullOrBlank()) return@use answer
+                    choices?.optJSONObject(0)?.optJSONObject("message")?.optString("reasoning_content")?.trim()
+                }
+            }.onFailure { AppLog.e("AiClient", it) }.getOrNull()
+        }
+    }
+
     const val DEFAULT_BASE = "https://api.deepseek.com"
     const val DEFAULT_MODEL = "deepseek-chat"
 }
