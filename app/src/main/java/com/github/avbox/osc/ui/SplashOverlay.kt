@@ -13,9 +13,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.viewinterop.AndroidView
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
@@ -79,7 +82,7 @@ fun SplashOverlay(onFinished: () -> Unit) {
                 val src = android.graphics.BitmapFactory.decodeStream(
                     context.contentResolver.openInputStream(uri),
                 )
-                androidx.compose.ui.graphics.asImageBitmap(src)
+                src.asImageBitmap()
             }
             Image(
                 painter = androidx.compose.ui.graphics.painter.BitmapPainter(painter),
@@ -112,7 +115,7 @@ fun SplashOverlay(onFinished: () -> Unit) {
 
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
     this.then(
-        androidx.compose.ui.input.pointer.pointerInput(Unit) {
-            androidx.compose.foundation.gestures.detectTapGestures { onClick() }
+        pointerInput(Unit) {
+            detectTapGestures { onClick() }
         },
     )
