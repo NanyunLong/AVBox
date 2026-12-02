@@ -190,7 +190,8 @@ class DanmakuApi {
                             seq,
                             true,
                         )
-                        val list = parseBuiltinSearchList(body, baseUrl)
+                        val list = com.github.avbox.osc.bean.DanmuTitleUtil
+                            .refine(parseBuiltinSearchList(body, baseUrl), simpleName)
                         com.github.avbox.osc.util.DiagLog.i("DANMU", "list ok base=$base count=${list.size} len=${body.length}")
                         if (list.isNotEmpty()) return list
                         return@repeat
