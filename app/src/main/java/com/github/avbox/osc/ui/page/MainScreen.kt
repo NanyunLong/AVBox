@@ -91,6 +91,7 @@ private enum class AppTab(@StringRes val labelRes: Int, @DrawableRes val icon: I
     HOME(R.string.tab_home, R.drawable.ic_tab_home),
     RECORDS(R.string.tab_records, R.drawable.ic_tab_records),
     OFFLINE(R.string.tab_offline, R.drawable.ic_tab_offline),
+    AI(R.string.tab_ai, R.drawable.ic_tab_ai),
     SETTINGS(R.string.tab_mine, R.drawable.ic_tab_mine),
 }
 
@@ -318,6 +319,7 @@ private fun MainContent() {
                                 AppTab.OFFLINE -> OfflinePage(pageContentPadding) { ep ->
                                     OfflinePlayer.play(context, ep)
                                 }
+                                AppTab.AI -> AiAssistantPage(pageContentPadding)
                                 AppTab.SETTINGS -> SettingsPage(contentPadding = pageContentPadding)
                             }
                         }
