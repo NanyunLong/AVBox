@@ -26,12 +26,10 @@ object PlaybackNotification {
             channel(context)
             val content = PendingIntent.getActivity(
                 context, 0,
-                Intent(context, DetailActivity::class.java).apply {
-                    // 点击通知回前台播放页；lastVodInfo 静态字段在 DetailActivity.onResume 里刷新
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
-                    )
+                // 点通知回前台播放页：先到 MainActivity，再由 lastVodInfo 重建 DetailActivity
+                Intent(context, com.github.avbox.osc.ui.MainActivity::class.java).apply {
+                    putExtra("target", "play")
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
