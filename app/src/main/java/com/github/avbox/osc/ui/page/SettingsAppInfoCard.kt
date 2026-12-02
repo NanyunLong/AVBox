@@ -110,7 +110,7 @@ private fun VersionPill(versionText: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_settings_version),
+            painter = painterResource(R.drawable.ic_apps),
             contentDescription = null,
             tint = scheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
