@@ -63,6 +63,18 @@ object OfflineStore {
                 _tasks.value = list
                 persistTasks()
                 list.filter { it.state == TaskState.DONE }.forEach { done -> addEpisodeOf(done) }
+                val ctx = appContext
+                if (ctx != null) {
+                    val active = list.filter { it.state == TaskState.RUNNING || it.state == TaskState.QUEUED }
+                    val doneBytes = active.sumOf { it.doneBytes }
+                    val totalBytes = active.sumOf { if (it.totalBytes > 0) it.totalBytes else 0L }
+                    val speed = active.sumOf { it.speedBps }
+                    if (active.isEmpty()) {
+                        DownloadNotifier.clear(ctx)
+                    } else {
+                        DownloadNotifier.update(ctx, active.size, doneBytes, totalBytes, speed)
+                    }
+                }
             }
         }
     }
@@ -188,7 +200,9 @@ object OfflineStore {
         )
         _tasks.value = d.snapshot()
         persistTasks()
-        appContext?.let { DownloadService.start(it) }
+        appContext?.let { ctx ->
+            runCatching { DownloadNotifier.update(ctx, 1, 0, 0, 0) }
+        }
         pump()
         return key
     }
@@ -281,7 +295,9 @@ object OfflineStore {
         val task = d.taskOf(key) ?: return
         if (task.state == TaskState.DONE) return
         d.markQueued(key)
-        appContext?.let { DownloadService.start(it) }
+        appContext?.let { ctx ->
+            runCatching { DownloadNotifier.update(ctx, 1, 0, 0, 0) }
+        }
         pump()
     }
 
@@ -304,7 +320,9 @@ object OfflineStore {
     fun resumeAll() {
         val d = requireDownloader()
         d.snapshot().filter { it.state == TaskState.PAUSED }.forEach { d.markQueued(it.key) }
-        appContext?.let { DownloadService.start(it) }
+        appContext?.let { ctx ->
+            runCatching { DownloadNotifier.update(ctx, 1, 0, 0, 0) }
+        }
         pump()
     }
 
