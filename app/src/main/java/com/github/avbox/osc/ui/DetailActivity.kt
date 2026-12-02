@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Looper
+import android.util.Rational
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -413,6 +414,40 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     fun startDetailFallbackAfterLinesExhausted(): Boolean = vm.startFallbackAfterLinesExhausted()
+
+    /** 用户按 Home / 切走时自动进入画中画（需在设置里开启）。 */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        tryEnterPip()
+    }
+
+    private fun tryEnterPip() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false)) return
+        if (isInPictureInPictureMode) return
+        if (!isFullBox()) return
+        val container = playContainer ?: return
+        // 只是暂停在详情页时不必进画中画
+        if (container.viewBridge().playState() != com.github.avbox.osc.player.core.PlayState.PLAYING) return
+        runCatching {
+            setPictureInPictureParams(
+                PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build(),
+            )
+            enterPictureInPictureMode()
+            AppLog.i("echo-pip enter")
+        }.onFailure { AppLog.e("DetailActivity", it) }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPip: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPip, newConfig)
+        // 画中画里隐藏控件，退出时恢复
+        playContainer?.setPlayerTouchBlocked(isInPip)
+    }
 
     override fun onResume() {
         super.onResume()
