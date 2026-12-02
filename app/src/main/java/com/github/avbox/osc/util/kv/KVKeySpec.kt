@@ -75,6 +75,8 @@ class KVKeySpec : KVDecoder.TypeRegistry {
             register(KVKeys.DOH_URL, 0)
             register(KVKeys.HISTORY_NUM, 0)
             register(KVKeys.LIVE_CONNECT_TIMEOUT, 0)
+            register(KVKeys.SUBTITLE_API, "")
+            register(KVKeys.SUBTITLE_API_TOKEN, "")
             register(KVKeys.SUBTITLE_TEXT_SIZE, 0)
             register(KVKeys.SUBTITLE_TIME_DELAY, 0)
             register(KVKeys.SUBTITLE_EXO_SCALE, 0)
