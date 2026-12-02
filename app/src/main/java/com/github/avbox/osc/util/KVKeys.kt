@@ -53,6 +53,10 @@ object KVKeys {
     const val AI_TIMEOUT_SEC = "ai_timeout_sec"
     const val AI_JUDGE_SOURCE = "ai_judge_source"
     const val AI_RECOMMEND = "ai_recommend"
+    const val AI_SEARCH_RERANK = "ai_search_rerank"
+    const val AI_DIAGNOSE = "ai_diagnose"
+    const val AI_SUMMARY = "ai_summary"
+    const val AI_ASSISTANT_ONLINE_DOC = "ai_assistant_online_doc"
     /** assrt.net 的 API token（充值后填这里）。 */
     const val SUBTITLE_API_TOKEN = "subtitle_api_token"
     const val SUBTITLE_EXO_SCALE = "subtitle_exo_scale"
