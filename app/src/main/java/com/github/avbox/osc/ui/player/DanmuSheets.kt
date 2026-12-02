@@ -242,7 +242,7 @@ fun DanmuSearchSheet(sheet: DanmuSearchSheetState, onDismiss: () -> Unit) {
                     } else {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_5))) {
                             itemsIndexed(results) { _, item ->
-                                SheetButton(text = item.name, onClick = {
+                                SheetButton(text = item.displayName, onClick = {
                                     loading = true
                                     scope.launch {
                                         val danmu = try {
