@@ -114,6 +114,14 @@ class SegmentedDownloader(
 
     fun isCanceled(key: String): Boolean = cancels[key]?.get() == true
 
+    fun markExternalRunning(key: String) {
+        mutate(key) { it.copy(state = TaskState.RUNNING, error = null) }
+    }
+
+    fun setExternalTotalPreserveDone(key: String, total: Long) {
+        if (total > 0) mutate(key) { it.copy(totalBytes = total) }
+    }
+
     fun markQueued(key: String) {
         // 清除旧的暂停标志，否则 resume 后线程立刻又停住
         stops[key]?.set(false)
