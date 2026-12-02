@@ -102,9 +102,7 @@ object AiAssistant {
             try {
                 val url = base + f
                 val text = java.net.URL(url).readText()
-                sb.append("
-=== $f ===
-").append(text.take(3000))
+                sb.append("\n=== ").append(f).append(" ===\n").append(text.take(3000))
             } catch (_: Exception) {}
         }
         sb.toString()
