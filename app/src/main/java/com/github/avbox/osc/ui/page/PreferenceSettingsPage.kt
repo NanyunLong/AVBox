@@ -179,6 +179,19 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsSwitchRow(
+                        title = "退出时画中画播放",
+                        leadingIconRes = R.drawable.ic_pref_danmu,
+                        subtitle = "按 Home 键切走时，视频缩成小窗继续播放",
+                        checked = com.github.avbox.osc.util.KV.get(
+                            com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false,
+                        ),
+                        onCheckedChange = { v ->
+                            com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, v)
+                        },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = stringResource(R.string.settings_danmu_api),
                         leadingIconRes = R.drawable.ic_pref_danmu_api,
