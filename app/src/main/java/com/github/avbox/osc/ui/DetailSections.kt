@@ -196,15 +196,6 @@ internal fun SourceSection(vm: DetailViewModel, currentSourceName: String?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (!sourcesSearching && sourceChips.isEmpty()) {
-            Text(
-                text = "其他源没有同名影片，或源站暂不可用",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            return@Column
-        }
         LazyRow(
             state = listState,
             contentPadding = PaddingValues(horizontal = 16.dp),
