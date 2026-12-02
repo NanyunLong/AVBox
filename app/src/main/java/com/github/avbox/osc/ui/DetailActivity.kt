@@ -458,17 +458,24 @@ class DetailActivity : BaseActivity(), PageHost {
     ) {
         super.onPictureInPictureModeChanged(isInPip, newConfig)
         if (isInPip) {
-            // 进入 PiP：屏蔽触摸 + 隐藏控件层，前台按钮不会带进小窗
-            playContainer?.touchBlocked = true
+            // 进入 PiP：清空所有前台控件（顶栏/底栏/侧栏），小窗只保留纯净画面
             playContainer?.uiState()?.pipMode = true
             playContainer?.uiState()?.updateControlsVisible(false)
+            playContainer?.uiState()?.updateTopLeftVisible(false)
+            playContainer?.uiState()?.updateTopRightVisible(false)
+            // 不拦触摸：小窗单击要能立刻隐藏控件，手势由 pipMode 在 gestureSession 里屏蔽
+            playContainer?.touchBlocked = false
         } else {
             playContainer?.uiState()?.pipMode = false
-            // 退出 PiP：立刻恢复触摸与手势（进度/亮度/音量），并按全屏状态重算控件
+            // 退出 PiP（含点小窗放大回前台）：彻底恢复触摸/手势/竖横切换
             playContainer?.touchBlocked = false
             playContainer?.setPreviewMode(!isFullBox())
             playContainer?.uiState()?.updateControlsVisible(false)
+            playContainer?.uiState()?.updateTopLeftVisible(true)
+            playContainer?.uiState()?.updateTopRightVisible(true)
             playContainer?.hostResume()
+            // 通知随 PiP 一起结束
+            runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
         }
         // PiP 期间播放内容同步到通知栏
         val vod = vm.vodInfo
