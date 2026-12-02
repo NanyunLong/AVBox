@@ -30,7 +30,13 @@ class SearchLoader(
     }
 
     private suspend fun getSearch(sourceKey: String?, wd: String?, searchToken: String?, result: SourceChannel<AbsXml?>) {
+        com.github.avbox.osc.util.DiagLog.i("SRC", "getSearch key=$sourceKey wd=$wd")
         val sourceBean = ApiConfig.get().getSource(sourceKey)
+        if (sourceBean == null) {
+            com.github.avbox.osc.util.DiagLog.i("SRC", "sourceBean null key=$sourceKey")
+        } else {
+            com.github.avbox.osc.util.DiagLog.i("SRC", "type=${sourceBean.type} searchable=${sourceBean.isSearchable()} quick=${sourceBean.isQuickSearch()}")
+        }
         if (sourceBean == null) {
             resultParser.postEmptySearchResult(result, sourceKey, searchToken)
             return
@@ -61,8 +67,10 @@ class SearchLoader(
                 }
             }
         } catch (e: CancellationException) {
+            com.github.avbox.osc.util.DiagLog.i("SRC", "spider cancelled key=${sourceBean.key}")
             throw e
         } catch (th: Throwable) {
+            com.github.avbox.osc.util.DiagLog.e("SRC", "spider throw key=${sourceBean.key}", th)
             AppLog.e("SourceViewModel", th)
             withContext(Dispatchers.IO) { resultParser.json(result, "", sourceBean.key, searchToken) }
         }
