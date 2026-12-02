@@ -813,66 +813,36 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     private fun startSourceSearch() {
         val title = searchTitle.ifEmpty { vodName.trim() }
         if (title.isEmpty()) return
-        // 同一部剧的搜索只要还在跑，就不要重开——否则 token 变化会把进行中的请求全部取消
-        if (searchJob?.isActive == true && searchTitle == title) {
-            com.github.avbox.osc.util.DiagLog.i("SRC", "skip duplicate start title=$title")
-            return
-        }
+        if (searchJob?.isActive == true && searchTitle == title) return
+
         searchTitle = title
         searchToken = SEARCH_SEQ.incrementAndGet()
-        val myToken = searchToken
-        val tokenStr = "detail_$myToken"
-        val home = ApiConfig.get().homeSourceBean()
-        // 换源要穷举所有可搜索源，不受「搜索设置里勾选的源」限制，
-        // 否则别的源明明有同名影片也不会出现在换源列表里。
+        val tokenStr = "detail_$searchToken"
+
         val sources = ApiConfig.get().getSourceBeanList()
             .filter { it.isSearchable() && it.key != sourceKey }
-            .sortedBy { it.key != home.key }
-        AppLog.i("echo-src-search start: title=$title sources=${sources.size}")
         com.github.avbox.osc.util.DiagLog.i("SRC", "start title=$title sources=${sources.size}")
         _sourcesSearching.value = sources.isNotEmpty()
-        if (sources.isEmpty()) {
-            AppLog.i("echo-src-search no searchable sources")
-            return
-        }
+        if (sources.isEmpty()) return
+
+        // 简单直接：所有源并发搜，谁先回来谁先上列表，不做等待与配对
         searchJob = viewModelScope.launch {
             try {
-                // 整体兜底超时：无论单个源卡多久，到点必须收尾，否则一直「寻找片源中」
                 withTimeoutOrNull(SOURCE_SEARCH_TOTAL_BUDGET_MS) {
-                    coroutineScope {
-                        sources.map { bean ->
-                            async {
+                    sources.map { bean ->
+                        launch {
+                            runCatching {
                                 semaphore.withPermit {
-                                    val done = CompletableDeferred<Unit>()
-                                    // 不要 complete 旧的 deferred：那会让上一个源的等待提前结束
-                                    pendingSearchDone.put(bean.key.orEmpty(), done)
-                                    try {
-                                        withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
-                                            runCatching { searchCaller.getSearch(bean.key, title, tokenStr) }
-                                            done.await()
-                                        }
-                                    } catch (c: kotlinx.coroutines.CancellationException) {
-                                        throw c
-                                    } catch (t: Throwable) {
-                                        AppLog.e("DetailViewModel", t)
-                                    } finally {
-                                        pendingSearchDone.remove(bean.key)
-                                    }
+                                    searchCaller.getSearch(bean.key, title, tokenStr)
                                 }
-                            }
-                        }.awaitAll()
+                            }.onFailure { AppLog.e("DetailViewModel", it) }
+                        }
                     }
                 }
-            } catch (c: kotlinx.coroutines.CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                AppLog.e("DetailViewModel", t)
             } finally {
                 if (tokenStr == currentTokenStr()) {
                     _sourcesSearching.value = false
-                    AppLog.i("echo-source-search done: chips=" + _sourceChips.value.size)
-                    com.github.avbox.osc.util.DiagLog.i("SRC", "done chips=" + _sourceChips.value.size)
-                    if (fallbackActive && fallbackAutoSwitch && !fallbackLoadingCandidate) loadNextFallbackCandidate()
+                    com.github.avbox.osc.util.DiagLog.i("SRC", "done chips=${_sourceChips.value.size}")
                 }
             }
         }
@@ -883,23 +853,31 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             com.github.avbox.osc.util.DiagLog.i("SRC", "result null")
             return
         }
-        com.github.avbox.osc.util.DiagLog.i("SRC", "result key=${info.sourceKey} videos=${info.movie?.videoList?.size ?: 0} token=${info.searchToken}")
-        if (info.searchToken != currentTokenStr()) return
-        pendingSearchDone.remove(info.sourceKey)?.complete(Unit)
         val videos = info.movie?.videoList.orEmpty()
+        com.github.avbox.osc.util.DiagLog.i(
+            "SRC",
+            "result key=${info.sourceKey} n=${videos.size} token=${info.searchToken}",
+        )
+        if (videos.isEmpty()) return
+        if (info.searchToken != currentTokenStr()) return
+
         val target = normalizeTitle(searchTitle)
-        if (videos.isNotEmpty()) {
-            val names = videos.take(6).joinToString("|") { it.name.orEmpty() + "#" + it.year }
-            com.github.avbox.osc.util.DiagLog.i("SRC", "src=${info.sourceKey} n=${videos.size} names=$names target=$target")
-        }
-        val fresh = videos.filter {
-            !it.id.isNullOrEmpty()
-                    && isSameTitle(it.name, it.year, target)
-                    && !usedSourceKeys.contains(it.sourceKey)
-                    && it.sourceKey != sourceKey
+        val targetYear = vodInfo?.year ?: 0
+        val fresh = videos.filter { v ->
+            if (v.id.isNullOrEmpty()) return@filter false
+            if (v.sourceKey == sourceKey) return@filter false
+            if (usedSourceKeys.contains(v.sourceKey)) return@filter false
+            val c = normalizeTitle(v.name)
+            if (c.isEmpty() || target.isEmpty()) return@filter false
+            // 必须完全同名（已去掉季数/年份/画质/副标题），不做包含匹配
+            if (c != target) return@filter false
+            // 双方都有年份时，年份必须一致
+            val vy = v.year
+            if (targetYear > 0 && vy > 0 && vy != targetYear) return@filter false
+            true
         }.filter { candidateKeys.add(candidateKey(it)) }
-        AppLog.i("echo-src-search hit ${info.sourceKey}: total=${videos.size} fresh=${fresh.size} title=${searchTitle}")
-        com.github.avbox.osc.util.DiagLog.i("SRC", "hit ${info.sourceKey} total=${videos.size} fresh=${fresh.size} target=${searchTitle}")
+
+        com.github.avbox.osc.util.DiagLog.i("SRC", "hit ${info.sourceKey} total=${videos.size} fresh=${fresh.size}")
         if (fresh.isNotEmpty()) {
             synchronized(fallbackCandidates) { fallbackCandidates.addAll(fresh) }
             publishSourceChips()
@@ -913,9 +891,20 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     private fun normalizeTitle(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         return raw.lowercase()
-            .replace(Regex("第[一二三四五六七八九十0-9]+季"), "")
+            // 季数/部数
+            .replace(Regex("第[一二三四五六七八九十0-9]+[季部篇]"), "")
+            .replace(Regex("(?i)\\bS\\d{1,2}\\b"), "")
+            .replace(Regex("(?i)\\bseason\\s*\\d+"), "")
+            // 括号内容（年份、画质、语言、副标题）
             .replace(Regex("[（(\\[【].*?[)）\\]】]"), "")
+            // 年份
             .replace(Regex("\\b(19|20)\\d{2}\\b"), "")
+            // 画质/编码/来源标签
+            .replace(Regex("(?i)\\b(1080|720|2160|480|4k|8k|hdr|hd|fhd|uhd)\\b"), "")
+            .replace(Regex("(?i)\\b(bluray|web-?dl|webrip|hdtv|remux|x264|x265|h264|h265|hevc|avc)\\b"), "")
+            .replace(Regex("(?i)\\b(国语|粤语|日语|英语|中字|双字|简中|繁中|中英)\\b"), "")
+            // 剧场版/特别篇等不同作品的标记保留，避免误并
+            // 标点与空白
             .replace(Regex("[\\s\\p{Punct}·・—－_:：,，。.、!！?？]"), "")
             .trim()
     }
