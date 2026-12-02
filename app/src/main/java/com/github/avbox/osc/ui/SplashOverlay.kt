@@ -17,7 +17,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import coil.compose.rememberAsyncImagePainter
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
 import kotlinx.coroutines.delay
@@ -76,8 +75,14 @@ fun SplashOverlay(onFinished: () -> Unit) {
                 },
             )
         } else {
+            val painter = remember(uri) {
+                val src = android.graphics.BitmapFactory.decodeStream(
+                    context.contentResolver.openInputStream(uri),
+                )
+                androidx.compose.ui.graphics.asImageBitmap(src)
+            }
             Image(
-                painter = rememberAsyncImagePainter(uri),
+                painter = androidx.compose.ui.graphics.painter.BitmapPainter(painter),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -107,10 +112,7 @@ fun SplashOverlay(onFinished: () -> Unit) {
 
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
     this.then(
-        Modifier.pointerInputCompat(onClick),
+        androidx.compose.ui.input.pointer.pointerInput(Unit) {
+            androidx.compose.foundation.gestures.detectTapGestures { onClick() }
+        },
     )
-
-private fun Modifier.pointerInputCompat(onClick: () -> Unit): Modifier =
-    androidx.compose.ui.input.pointer.pointerInput(Unit) {
-        androidx.compose.foundation.gestures.detectTapGestures { onClick() }
-    }
