@@ -608,15 +608,62 @@ class DanmakuApi {
             }
         }
 
+        // 「第12集」「第03话」「第十二回」——最可靠
+        private val P_EP_CN = Regex("第\\s*([0-9]{1,4}|[一二三四五六七八九十]{1,3})\\s*[集话話回期章篇]")
+        // 「03集」「12话」——没有「第」字
+        private val P_EP_SUFFIX = Regex("([0-9]{1,4})\\s*[集话話回期章篇]")
+        // 「EP03」「E12」
+        private val P_EP_EN = Regex("(?i)\\bEP?\\.?\\s*([0-9]{1,4})\\b")
+        // 裸数字，但排除年份与分辨率
+        private val P_BARE = Regex("(?<![0-9])([0-9]{1,3})(?![0-9])")
+
+        private fun cnNumberToInt(text: String): Int {
+            val map = mapOf(
+                '一' to 1, '二' to 2, '三' to 3, '四' to 4, '五' to 5,
+                '六' to 6, '七' to 7, '八' to 8, '九' to 9, '十' to 10,
+            )
+            if (text.length == 1) return map[text] ?: -1
+            // 十一 ~ 九十九
+            if (text.length == 2 && text[0] == '十') return 10 + (map[text[1]] ?: 0)
+            if (text.length == 2 && text[1] == '十') return (map[text[0]] ?: 0) * 10
+            if (text.length == 3 && text[1] == '十') {
+                return (map[text[0]] ?: 0) * 10 + (map[text[2]] ?: 0)
+            }
+            return -1
+        }
+
+        private fun toEpisodeNumber(raw: String): Int {
+            raw.toIntOrNull()?.let { return it }
+            return cnNumberToInt(raw)
+        }
+
+        /**
+         * 从集名字里提取集数。
+         * 顺序：第X集 > X集 > EPx > 裸数字（并排除 1080/720/年份）。
+         */
         private fun extractNumber(text: String?): Int {
             if (text.isNullOrEmpty()) return -1
-            // 只取第一段连续数字：「第165集 1080P」应当得到 165 而不是 1651080
-            val match = Regex("\\d+").find(text) ?: return -1
-            return try {
-                match.value.toInt()
-            } catch (th: Throwable) {
-                -1
+            P_EP_CN.find(text)?.groupValues?.getOrNull(1)?.let { v ->
+                val n = toEpisodeNumber(v.trim())
+                if (n > 0) return n
             }
+            P_EP_SUFFIX.find(text)?.groupValues?.getOrNull(1)?.let { v ->
+                val n = v.toIntOrNull() ?: -1
+                if (n in 1..999) return n
+            }
+            P_EP_EN.find(text)?.groupValues?.getOrNull(1)?.let { v ->
+                val n = v.toIntOrNull() ?: -1
+                if (n in 1..999) return n
+            }
+            // 裸数字：跳过分辨率与年份
+            val cleaned = text
+                .replace(Regex("(?i)\\b(1080|720|2160|480|360)[pPiI]\\b"), " ")
+                .replace(Regex("\\b(19|20)\\d{2}\\b"), " ")
+            P_BARE.find(cleaned)?.groupValues?.getOrNull(1)?.let { v ->
+                val n = v.toIntOrNull() ?: -1
+                if (n in 1..999) return n
+            }
+            return -1
         }
 
         private fun commentJsonToXml(body: String): String {
