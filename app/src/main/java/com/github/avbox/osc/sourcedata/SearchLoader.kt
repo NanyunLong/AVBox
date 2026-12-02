@@ -77,6 +77,8 @@ class SearchLoader(
                 if (type == 1) {
                     params("ac", "detail")
                 }
+                // 快速搜索：只搜可快速搜索的源，返回更精准
+                if (sourceBean.isQuickSearch()) params("quick", "true")
             }
             withContext(Dispatchers.IO) {
                 if (type == 0) {
