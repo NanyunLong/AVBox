@@ -78,7 +78,8 @@ object OfflineStore {
                         // 有任务时确保 aria2 已启动
                         Aria2Rpc.start(ctx)
                         val doneBytes = active.sumOf { it.doneBytes }
-                        val totalBytes = active.sumOf { if (it.totalBytes > 0) it.totalBytes else 0L }
+                        // total 为 -1/0 的任务按「已下载字节数」兜底，避免总量比已完成还小
+                        val totalBytes = active.sumOf { maxOf(it.totalBytes, it.doneBytes) }
                         val speed = active.sumOf { it.speedBps }
                         DownloadNotifier.update(
                             ctx, main.key, main.state, active.size, doneBytes, totalBytes, speed,
@@ -266,18 +267,27 @@ object OfflineStore {
         if (useAria2) {
             val dir = File(rootDir(), source.key).apply { mkdirs() }
             val gid = Aria2Rpc.addUri(source.url, source.headers, dir.absolutePath, source.fileName)
+            var toldPause = false
             if (gid != null) {
                 com.github.avbox.osc.util.DiagLog.i("ARIA2", "gid=$gid url=${source.url.take(60)}")
                 while (true) {
-                    if (d.isCanceled(source.key)) break
+                    if (d.isCanceled(source.key)) { Aria2Rpc.remove(gid); break }
+                    // 暂停：通知 aria2 暂停并记录，恢复时 unpause
+                    val stopped = d.isStopped(source.key)
+                    if (stopped && !toldPause) { Aria2Rpc.pause(gid); toldPause = true }
+                    if (!stopped && toldPause) { Aria2Rpc.unpause(gid); toldPause = false }
+                    if (stopped) { d.updateExternalProgress(source.key, 0); Thread.sleep(600); continue }
                     Thread.sleep(1000)
                     val st = Aria2Rpc.tellStatus(gid) ?: break
                     val status = st.optString("status", "")
                     val doneBytes = st.optString("completedLength", "0").toLongOrNull() ?: 0L
                     val totalBytes = st.optString("totalLength", "0").toLongOrNull() ?: 0L
                     val speed = st.optString("downloadSpeed", "0").toLongOrNull() ?: 0L
-                    if (doneBytes > 0 && totalBytes > 0) {
+                    // total > 0 才回填，避免把 total 写成 0 导致显示几百 KB
+                    if (totalBytes > 0) {
                         d.updateExternalProgress(source.key, totalBytes, doneBytes, speed)
+                    } else if (doneBytes > 0) {
+                        d.updateExternalProgress(source.key, doneBytes)
                     }
                     when (status) {
                         "complete" -> {
