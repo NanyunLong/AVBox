@@ -892,12 +892,12 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             .replace(Regex("重制版|重置版|新版|remake"), "")
             .replace(Regex("未删减|完整版|导演剪辑版|加长版|extended|unrated"), "")
             .replace(Regex("第[一二三四五六七八九十0-9]+[季部]"), "")
-            .replace(Regex("(?i)\\bS\\d{1,2}\\b"), "")
+            .replace(Regex("(?i)(?<![a-z])s\\d{1,2}(?![0-9])"), "")
             .replace(Regex("(?i)\\bseason\\s*\\d+"), "")
             .replace(Regex("[（(\\[【].*?[)）\\]】]"), "")
-            .replace(Regex("\\b(19|20)\\d{2}\\b"), "")
-            .replace(Regex("(?i)\\b(1080|720|2160|480|4k|8k|hdr|hd|fhd|uhd)\\b"), "")
-            .replace(Regex("(?i)\\b(bluray|web-?dl|webrip|hdtv|remux|x264|x265|h264|h265|hevc|avc)\\b"), "")
+            .replace(Regex("(?<![0-9])(19|20)\\d{2}(?![0-9])"), "")
+            .replace(Regex("(?i)(?<![a-z0-9])(1080p?|720p?|2160p?|480p?|4k|8k|hdr|fhd|uhd|hd)(?![a-z0-9])"), "")
+            .replace(Regex("(?i)(?<![a-z0-9])(bluray|web-?dl|webrip|hdtv|remux|x264|x265|h264|h265|hevc|avc)(?![a-z0-9])"), "")
             .replace(Regex("(?i)(国语|粤语|日语|英语|中字|双字|简中|繁中|中英)"), "")
             .replace(Regex("[\\s\\p{Punct}·・—－_:：,，。.、!！?？]"), "")
             .trim()
@@ -1546,7 +1546,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         if (name.isNullOrEmpty()) return -1
         return try {
             var text = name.replace(Regex("\\[.*?]|\\(.*?\\)"), "")
-            text = text.replace(Regex("\\b(19|20)\\d{2}\\b"), "")
+            text = text.replace(Regex("(?<![0-9])(19|20)\\d{2}(?![0-9])"), "")
             text = text.lowercase(Locale.ROOT).replace(Regex("2160p|1080p|720p|480p|4k|h26[45]|x26[45]|mp4"), "")
 
         val matcher = Regex("(?i)(?:ep|第|e|[\\-\\.\\s])\\s?(\\d{1,4})").find(text) // i18n: keep(选集序号匹配关键字)
