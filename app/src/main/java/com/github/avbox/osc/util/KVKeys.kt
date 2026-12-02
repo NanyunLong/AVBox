@@ -45,6 +45,14 @@ object KVKeys {
     const val SUBTITLE_TIME_DELAY = "subtitle_time_delay"
     /** 在线字幕搜索接口，留空表示不启用在线搜索。 */
     const val SUBTITLE_API = "subtitle_api"
+    // AI 辅助（OpenAI 兼容协议）
+    const val AI_ENABLED = "ai_enabled"
+    const val AI_BASE_URL = "ai_base_url"
+    const val AI_API_KEY = "ai_api_key"
+    const val AI_MODEL = "ai_model"
+    const val AI_TIMEOUT_SEC = "ai_timeout_sec"
+    const val AI_JUDGE_SOURCE = "ai_judge_source"
+    const val AI_RECOMMEND = "ai_recommend"
     /** assrt.net 的 API token（充值后填这里）。 */
     const val SUBTITLE_API_TOKEN = "subtitle_api_token"
     const val SUBTITLE_EXO_SCALE = "subtitle_exo_scale"
