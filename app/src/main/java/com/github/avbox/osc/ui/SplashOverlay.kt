@@ -1,0 +1,116 @@
+package com.github.avbox.osc.ui
+
+import android.net.Uri
+import android.media.MediaPlayer
+import android.widget.VideoView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.rememberAsyncImagePainter
+import com.github.avbox.osc.util.KV
+import com.github.avbox.osc.util.KVKeys
+import kotlinx.coroutines.delay
+
+/**
+ * 自定义启动画面：支持图片与视频，等比缩放铺满全屏。
+ * 期间任意点击可跳过；视频播完自动结束；图片按配置时长展示。
+ */
+@Composable
+fun SplashOverlay(onFinished: () -> Unit) {
+    val context = LocalContext.current
+    val enabled = remember { KV.get(KVKeys.SPLASH_CUSTOM_ENABLED, false) }
+    if (!enabled) return
+
+    val uriStr = remember { KV.get(KVKeys.SPLASH_CUSTOM_URI, "") }
+    val isVideo = remember { KV.get(KVKeys.SPLASH_CUSTOM_IS_VIDEO, false) }
+    val durationMs = remember { KV.get(KVKeys.SPLASH_CUSTOM_DURATION_MS, 2500) }
+    if (uriStr.isBlank()) return
+
+    val uri = remember { Uri.parse(uriStr) }
+    val visible = remember { mutableStateOf(true) }
+    val finish = { visible.value = false; onFinished() }
+
+    if (!visible.value) return
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickableNoRipple { finish() },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isVideo) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        setVideoURI(uri)
+                        setOnCompletionListener { finish() }
+                        // 等比放大铺满：按视频宽高比缩放 view
+                        setOnPreparedListener { mp ->
+                            val vw = mp.videoWidth.toFloat()
+                            val vh = mp.videoHeight.toFloat()
+                            if (vw > 0 && vh > 0) {
+                                val screenW = ctx.resources.displayMetrics.widthPixels.toFloat()
+                                val screenH = ctx.resources.displayMetrics.heightPixels.toFloat()
+                                val scale = maxOf(screenW / vw, screenH / vh)
+                                layoutParams = layoutParams.apply {
+                                    width = (vw * scale).toInt()
+                                    height = (vh * scale).toInt()
+                                }
+                            }
+                            start()
+                        }
+                    }
+                },
+            )
+        } else {
+            Image(
+                painter = rememberAsyncImagePainter(uri),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        var remain by remember { mutableStateOf(if (isVideo) -1 else durationMs / 1000) }
+        if (!isVideo) {
+            LaunchedEffect(Unit) {
+                while (remain > 0) {
+                    delay(1000)
+                    remain--
+                }
+                finish()
+            }
+        }
+        Text(
+            text = if (remain > 0) "${remain}s · 点击跳过" else "点击跳过",
+            color = Color.White.copy(alpha = 0.75f),
+            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 28.dp),
+        )
+    }
+}
+
+private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
+    this.then(
+        Modifier.pointerInputCompat(onClick),
+    )
+
+private fun Modifier.pointerInputCompat(onClick: () -> Unit): Modifier =
+    androidx.compose.ui.input.pointer.pointerInput(Unit) {
+        androidx.compose.foundation.gestures.detectTapGestures { onClick() }
+    }
