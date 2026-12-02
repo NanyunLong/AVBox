@@ -160,6 +160,15 @@ class PlayerUiState {
         tipErr = err
     }
 
+    /** 播放已经开始时强制关掉「正在嗅探」之类的加载提示，避免一直转圈。 */
+    fun clearLoadingTipIfPlaying() {
+        if (!tipLoading) return
+        if (playState == PlayState.PLAYING || playState == PlayState.PREPARED) {
+            tipLoading = false
+            tipMsg = ""
+        }
+    }
+
     var danmuSettingSheet: DanmuSettingSheetState? by mutableStateOf(null)
         private set
     var danmuSearchSheet: DanmuSearchSheetState? by mutableStateOf(null)
