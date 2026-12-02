@@ -66,6 +66,22 @@ class HlsDownloader(private val headers: Map<String, String>) {
         return HlsPlaylist(segments, variants, keyLine)
     }
 
+    /** 预估总字节数：按分片逐个 HEAD 求和，失败的分片按平均值估算。 */
+    fun estimateTotalBytes(playlist: HlsPlaylist): Long {
+        var sum = 0L
+        var counted = 0
+        for (seg in playlist.segments.take(5)) {
+            val len = HttpFetch.contentLength(seg.url, headers)
+            if (len > 0) {
+                sum += len
+                counted++
+            }
+        }
+        if (counted == 0) return -1L
+        val avg = sum / counted
+        return avg * playlist.segments.size
+    }
+
     fun download(playlist: HlsPlaylist, target: File, onProgress: (Long) -> Unit, isCanceled: () -> Boolean) {
         target.parentFile?.mkdirs()
         val keyCache = HashMap<String, ByteArray>()
