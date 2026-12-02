@@ -131,6 +131,11 @@ class SegmentedDownloader(
         mutate(key) { it.copy(doneBytes = done) }
     }
 
+    /** HLS 先算出总字节数，UI 才能显示百分比。 */
+    fun setExternalTotal(key: String, total: Long) {
+        if (total > 0) mutate(key) { it.copy(totalBytes = total, doneBytes = 0L) }
+    }
+
     fun markExternalDone(key: String, size: Long) {
         mutate(key) { it.copy(state = TaskState.DONE, totalBytes = size, doneBytes = size, speedBps = 0) }
     }
