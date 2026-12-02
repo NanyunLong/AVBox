@@ -450,6 +450,25 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
 
     private var pendingAutoPlay = false
 
+    /** AI 生成的一句话看点，供详情页展示。 */
+    private val _aiSummary = MutableStateFlow<String?>(null)
+    val aiSummary = _aiSummary.asStateFlow()
+
+    private fun loadAiSummary(info: VodInfo) {
+        if (!com.github.avbox.osc.ai.AiClient.isReady()) return
+        if (!com.github.avbox.osc.ai.AiFeatures.summaryEnabled()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = runCatching {
+                com.github.avbox.osc.ai.AiFeatures.summarize(
+                    info.name, info.year, info.type, info.des,
+                )
+            }.getOrNull()
+            if (!text.isNullOrBlank()) {
+                withContext(Dispatchers.Main) { _aiSummary.value = text }
+            }
+        }
+    }
+
     private fun parseTarget(intent: Intent?): DetailNavStack.Target? {
         val bundle = intent?.extras ?: return null
         pendingAutoPlay = bundle.getBoolean("taobox.autoPlay", false)
@@ -759,6 +778,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                 if (!playingList.isNullOrEmpty()) switchSnapshot = null
                 _pageState.value = PageState.Ready
                 bumpRevision()
+                loadAiSummary(info)
                 if (pendingAutoPlay && !playingList.isNullOrEmpty()) {
                     pendingAutoPlay = false
                     com.github.avbox.osc.util.DiagLog.i("SRC", "autoPlay after detail ready")
