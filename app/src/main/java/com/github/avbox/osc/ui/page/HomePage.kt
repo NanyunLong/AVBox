@@ -259,10 +259,11 @@ fun HomePage(
                         .clickable { showSearchSettings = true },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more_vert),
+                    Image(
+                        painter = painterResource(R.drawable.ic_ai_assistant),
                         contentDescription = stringResource(R.string.search_settings),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 Box(
