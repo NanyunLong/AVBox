@@ -270,8 +270,21 @@ class PlayerUiState {
     val seekPreviewOrPosition: Int
         get() = if (dragging && duration > 0) seekPreviewPositionMs.toInt().coerceIn(0, duration) else position
 
+    /** 只在真正没有画面/声音时显示转圈；已开始播放（PREPARED/PLAYING）一律不显示。 */
     val loadingVisible: Boolean
-        get() = playState == PlayState.PREPARING || playState == PlayState.BUFFERING
+        get() = when (playState) {
+            PlayState.PREPARING -> true
+            PlayState.BUFFERING -> position <= 0 && !hasRenderedFrame
+            else -> false
+        }
+
+    /** 是否已经出过画面（内核回调过一次渲染开始）。 */
+    var hasRenderedFrame: Boolean by mutableStateOf(false)
+        private set
+
+    fun markRenderedFrame() {
+        hasRenderedFrame = true
+    }
 
     val centerControlsVisible: Boolean
         get() = controlsVisible && !loadingVisible && !tipVisible && !locked
