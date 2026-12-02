@@ -33,6 +33,11 @@ internal class PlayerActionsDelegate(private val host: VideoPlayerController) : 
     }
 
     override fun toggleControls() {
+        // 画中画模式下单击立即隐藏控件，不用等自动消失
+        if (host.state.pipMode) {
+            if (host.state.controlsVisible) hideBottom()
+            return
+        }
         if (!host.state.controlsVisible) showBottom() else hideBottom()
     }
 
