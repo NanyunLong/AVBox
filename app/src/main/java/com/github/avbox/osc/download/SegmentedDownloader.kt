@@ -105,7 +105,8 @@ class SegmentedDownloader(
     }
 
     fun pause(key: String) {
-        stops[key]?.set(true)
+        // 任务可能还没开始（stops 里没有），先确保有标志再置位
+        stops.getOrPut(key) { AtomicBoolean(false) }.set(true)
         mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
     }
 
