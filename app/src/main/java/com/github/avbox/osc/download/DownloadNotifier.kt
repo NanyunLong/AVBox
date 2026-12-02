@@ -42,9 +42,13 @@ object DownloadNotifier {
                 val key = intent.getStringExtra(EXTRA_KEY) ?: activeKey ?: return
                 when (intent.action) {
                     ACTION_TOGGLE -> {
-                        val running = OfflineStore.isRunning(key)
-                        if (running) OfflineStore.pause(key) else OfflineStore.resume(key)
-                        AppLog.i("DownloadNotifier toggle key=$key running=$running")
+                        val st = OfflineStore.stateOf(key)
+                        if (st == TaskState.RUNNING || st == TaskState.QUEUED) {
+                            OfflineStore.pause(key)
+                        } else {
+                            OfflineStore.resume(key)
+                        }
+                        AppLog.i("DownloadNotifier toggle key=$key state=$st")
                     }
                     ACTION_DELETE -> {
                         OfflineStore.deleteOffline(key)
@@ -125,7 +129,10 @@ object DownloadNotifier {
 
             val content = PendingIntent.getActivity(
                 context, 0,
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                Intent(context, MainActivity::class.java).apply {
+                    putExtra("target", "offline")
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
