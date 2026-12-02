@@ -56,6 +56,10 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     var sliderThreads by remember(searchConfig.searchThreads) { mutableStateOf(searchConfig.searchThreads) }
     var danmuApiDialog by remember { mutableStateOf(false) }
     var subtitleApiDialog by remember { mutableStateOf(false) }
+    // 必须用 Compose 状态，否则 KV 改了界面不刷新，开关看起来「点不动」
+    var pipOnLeave by remember {
+        mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false))
+    }
 
     val listState = rememberScrollState()
     AppTopBarScaffold(
@@ -184,10 +188,9 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         title = "退出时画中画播放",
                         leadingIconRes = R.drawable.ic_pref_danmu,
                         subtitle = "按 Home 键切走时，视频缩成小窗继续播放",
-                        checked = com.github.avbox.osc.util.KV.get(
-                            com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false,
-                        ),
+                        checked = pipOnLeave,
                         onCheckedChange = { v ->
+                            pipOnLeave = v
                             com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, v)
                         },
                     )
