@@ -70,7 +70,7 @@ internal fun AppInfoHeaderCard(versionName: String) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_taobox_gift),
+                    painter = painterResource(R.drawable.ic_ai_assistant),
                     contentDescription = null,
                     tint = contentColor,
                     modifier = Modifier
