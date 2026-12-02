@@ -74,7 +74,7 @@ class MainActivity : BaseActivity() {
         findViewById<ComposeView>(R.id.compose_view).setContent {
             AVBoxTheme {
                 val splashDone = remember { androidx.compose.runtime.mutableStateOf(false) }
-                androidx.compose.ui.layout.Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
+                androidx.compose.foundation.layout.Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
                     MainScreen()
                     if (!splashDone.value) {
                         com.github.avbox.osc.ui.SplashOverlay(onFinished = { splashDone.value = true })
