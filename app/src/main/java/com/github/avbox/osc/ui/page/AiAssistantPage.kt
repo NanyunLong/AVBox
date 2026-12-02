@@ -27,6 +27,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -75,6 +79,7 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var pendingImage by remember { mutableStateOf<Uri?>(null) }
+    var attachOpen by remember { mutableStateOf(false) }
     var thinking by remember { mutableIntStateOf(KV.get(KVKeys.AI_THINKING_LEVEL, 1).coerceIn(0, 2)) }
     val ready = remember { AiClient.isReady() }
 
@@ -233,40 +238,69 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
             }
         }
 
+        // 附件抽屉：相册 / 拍照
+        if (attachOpen) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+            ) {
+                androidx.compose.material3.FilledTonalButton(onClick = { attachOpen = false; pickImage.launch("image/*") }) {
+                    Icon(painterResource(R.drawable.ic_pref_ai), contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("相册")
+                }
+                androidx.compose.material3.FilledTonalButton(onClick = { attachOpen = false; takePhoto.launch(null) }) {
+                    Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("拍照")
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { pickImage.launch("image/*") }) {
-                Icon(painterResource(R.drawable.ic_pref_ai), contentDescription = "选择图片")
+            // 加号抽屉
+            IconButton(onClick = { attachOpen = !attachOpen }) {
+                Icon(
+                    if (attachOpen) Icons.Filled.Close else Icons.Filled.Add,
+                    contentDescription = "添加附件",
+                    tint = if (pendingImage != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            IconButton(onClick = { takePhoto.launch(null) }) {
-                Icon(painterResource(R.drawable.ic_battery_1), contentDescription = "拍照")
+            // 思考等级：三态循环按钮
+            IconButton(onClick = { thinking = (thinking + 1) % 3; KV.put(KVKeys.AI_THINKING_LEVEL, thinking) }) {
+                Text(
+                    text = when (thinking) { 0 -> "快"; 1 -> "衡"; else -> "深" },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when (thinking) { 0 -> MaterialTheme.colorScheme.tertiary; 1 -> MaterialTheme.colorScheme.onSurfaceVariant; else -> MaterialTheme.colorScheme.primary },
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                )
             }
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("问点什么…") },
+                shape = RoundedCornerShape(24.dp),
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { send() }),
             )
             Spacer(Modifier.size(4.dp))
-            Button(onClick = send, enabled = !busy && (input.isNotBlank() || pendingImage != null)) {
-                Text("发送")
+            Button(
+                onClick = send,
+                enabled = !busy && (input.isNotBlank() || pendingImage != null),
+                shape = androidx.compose.foundation.shape.CircleShape,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+            ) {
+                Icon(Icons.Filled.Send, contentDescription = "发送", modifier = Modifier.size(18.dp))
             }
-        }
-        TextButton(
-            onClick = {
-                items.clear()
-                AiAssistant.reset()
-            },
-            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
-        ) {
-            Text("清空对话", style = MaterialTheme.typography.labelSmall)
         }
     }
 }
