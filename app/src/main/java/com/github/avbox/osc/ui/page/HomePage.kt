@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -261,7 +262,7 @@ fun HomePage(
                 ) {
                     Image(
                         painter = painterResource(R.drawable.ic_ai_assistant),
-                        contentDescription = stringResource(R.string.search_settings),
+                        contentDescription = "AI 助手",
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                         modifier = Modifier.size(20.dp),
                     )
