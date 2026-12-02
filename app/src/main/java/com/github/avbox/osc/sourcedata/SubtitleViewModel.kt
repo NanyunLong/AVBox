@@ -99,7 +99,16 @@ class SubtitleViewModel : ViewModel() {
                 return
             }
             if (page == 1) pagesTotal = -1
-            val searchApiUrl = "https://secure.assrt.net/sub/"
+            // 在线字幕接口可配置：留空表示未启用，直接返回空并提示
+            val baseUrl = com.github.avbox.osc.util.KV
+                .get(com.github.avbox.osc.util.KVKeys.SUBTITLE_API, "")
+                .trim()
+            if (baseUrl.isEmpty()) {
+                com.github.avbox.osc.util.DiagLog.i("SUB", "subtitle api not configured")
+                setSearchListData(ArrayList(), true, true)
+                return
+            }
+            val searchApiUrl = if (baseUrl.contains("/sub")) baseUrl else "$baseUrl/sub/"
             val content = Http.get(searchApiUrl) {
                 params("searchword", title)
                 params("sort", "rank")
@@ -117,7 +126,7 @@ class SubtitleViewModel : ViewModel() {
                         if (TextUtils.isEmpty(href) || !containsSearchWord(subtitleTitle, title)) continue
                         val one = SourceSubtitle()
                         one.name = subtitleTitle
-                        one.url = "https://assrt.net" + href
+                        one.url = baseUrl.trimEnd('/') + href
                         one.isZip = true
                         data.add(one)
                     }
