@@ -27,8 +27,13 @@ internal object DetailFullScreenFrame {
     fun fullBox(rotating: Boolean, fullScreen: Boolean, landscapeNow: Boolean): Boolean =
         if (rotating) landscapeNow else fullScreen
 
+    /**
+     * 播放器是否处于全屏。
+     * 原实现在竖屏时返回 !fullScreen，导致竖屏全屏被当成详情页小窗，
+     * 控件点不出来、亮度/音量/倍速/快进退手势全部失效。
+     */
     fun playerFullScreen(rotating: Boolean, fullScreen: Boolean, landscapeNow: Boolean): Boolean =
-        if (rotating) !landscapeNow else fullScreen
+        if (rotating) fullScreen else fullScreen
 }
 
 internal data class DetailFullScreenSlideState(
