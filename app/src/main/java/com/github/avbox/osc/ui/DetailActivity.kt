@@ -6,6 +6,8 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Looper
+import android.app.PictureInPictureParams
+import android.os.Build
 import android.util.Rational
 import android.webkit.WebView
 import android.widget.Toast
@@ -446,7 +448,7 @@ class DetailActivity : BaseActivity(), PageHost {
     ) {
         super.onPictureInPictureModeChanged(isInPip, newConfig)
         // 画中画里隐藏控件，退出时恢复
-        playContainer?.setPlayerTouchBlocked(isInPip)
+        setPlayerTouchBlocked(isInPip)
     }
 
     override fun onResume() {
