@@ -474,10 +474,12 @@ class DetailActivity : BaseActivity(), PageHost {
             playContainer?.uiState()?.updateTopLeftVisible(true)
             playContainer?.uiState()?.updateTopRightVisible(true)
             playContainer?.hostResume()
-            // 通知随 PiP 一起结束
+            // 退出 PiP：清除画中画通知，不再重建，避免通知残留
             runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
+            return
         }
-        // PiP 期间播放内容同步到通知栏
+        // 仅画中画期间把播放内容同步到通知栏；退出时已在上面清掉
+        if (!isInPip) return
         val vod = vm.vodInfo
         val title = vod?.name ?: ""
         val episode = vod?.playNote ?: ""
