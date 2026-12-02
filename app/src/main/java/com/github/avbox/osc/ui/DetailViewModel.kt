@@ -811,6 +811,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             .filter { it.isSearchable() && it.key != sourceKey }
             .sortedBy { it.key != home.key }
         AppLog.i("echo-src-search start: title=$title sources=${sources.size}")
+        com.github.avbox.osc.util.DiagLog.i("SRC", "start title=$title sources=${sources.size}")
         _sourcesSearching.value = sources.isNotEmpty()
         if (sources.isEmpty()) {
             AppLog.i("echo-src-search no searchable sources")
@@ -851,6 +852,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                 if (tokenStr == currentTokenStr()) {
                     _sourcesSearching.value = false
                     AppLog.i("echo-source-search done: chips=" + _sourceChips.value.size)
+                    com.github.avbox.osc.util.DiagLog.i("SRC", "done chips=" + _sourceChips.value.size)
                     if (fallbackActive && fallbackAutoSwitch && !fallbackLoadingCandidate) loadNextFallbackCandidate()
                 }
             }
@@ -870,6 +872,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                     && it.sourceKey != sourceKey
         }.filter { candidateKeys.add(candidateKey(it)) }
         AppLog.i("echo-src-search hit ${info.sourceKey}: total=${videos.size} fresh=${fresh.size} title=${searchTitle}")
+        com.github.avbox.osc.util.DiagLog.i("SRC", "hit ${info.sourceKey} total=${videos.size} fresh=${fresh.size} target=${searchTitle}")
         if (fresh.isNotEmpty()) {
             synchronized(fallbackCandidates) { fallbackCandidates.addAll(fresh) }
             publishSourceChips()
