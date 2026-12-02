@@ -2,7 +2,6 @@ package com.github.avbox.osc.download
 
 import android.content.Context
 import com.github.catvod.net.OkHttp
-import com.github.catvod.utils.Json
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.DiagLog
 import okhttp3.MediaType.Companion.toMediaType
