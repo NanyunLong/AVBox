@@ -185,7 +185,7 @@ fun DanmuSearchSheet(sheet: DanmuSearchSheetState, onDismiss: () -> Unit) {
             results = emptyList()
             scope.launch {
                 val list = try {
-                    DanmakuApi.searchList(w, sheet.episode)
+                    DanmakuApi.searchListWithFallback(w, sheet.episode)
                 } catch (e: DanmakuApi.DanmakuException) {
                     loading = false
                     results = emptyList()
