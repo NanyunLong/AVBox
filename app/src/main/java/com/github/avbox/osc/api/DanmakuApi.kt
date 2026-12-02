@@ -56,10 +56,9 @@ class DanmakuApi {
         private val TAG = DanmakuApi::class.java.simpleName
         // 旧内置接口 logvardanmu.konfan.cn 已失效；这里按顺序尝试多个同规范节点
         // 优先自建 EdgeOne 节点，失败自动回退到公共节点
-        private const val BUILTIN_API = "https://danmu-api.shanguizy6196.workers.dev"
+        private const val BUILTIN_API = "https://danmaku-api.vercel.app"
 
         private val BUILTIN_CANDIDATES = arrayOf(
-            "https://danmu-api.shanguizy6196.workers.dev",
             "https://danmaku-api.vercel.app",
         )
         private val BUILTIN_TIMEOUT = TimeUnit.SECONDS.toMillis(20)
