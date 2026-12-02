@@ -67,6 +67,7 @@ internal fun HistoryRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onPlayClick: () -> Unit = onClick,
 ) {
     var progressEntered by rememberSaveable { mutableStateOf(false) }
     Surface(
@@ -217,7 +218,8 @@ internal fun HistoryRow(
                 modifier = Modifier
                     .size(HistoryPlayBadgeSize)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable(enabled = !editMode, onClick = onPlayClick),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
