@@ -49,12 +49,12 @@ fun SplashOverlay(onFinished: () -> Unit) {
         isVideo.value = KV.get(KVKeys.SPLASH_CUSTOM_IS_VIDEO, false)
         durationMs.value = KV.get(KVKeys.SPLASH_CUSTOM_DURATION_MS, 2500)
     }
-    if (uriStr.isBlank()) {
+    if (uriStr.value.isBlank()) {
         androidx.compose.runtime.LaunchedEffect(Unit) { onFinished() }
         return
     }
 
-    val uri = remember { Uri.parse(uriStr) }
+    val uri = remember { Uri.parse(uriStr.value) }
     val visible = remember { mutableStateOf(true) }
     val finish = { visible.value = false; onFinished() }
 
@@ -67,7 +67,7 @@ fun SplashOverlay(onFinished: () -> Unit) {
             .clickableNoRipple { finish() },
         contentAlignment = Alignment.Center,
     ) {
-        if (isVideo) {
+        if (isVideo.value) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -107,8 +107,8 @@ fun SplashOverlay(onFinished: () -> Unit) {
             )
         }
 
-        var remain by remember { mutableStateOf(if (isVideo) -1 else durationMs / 1000) }
-        if (!isVideo) {
+        var remain by remember { mutableStateOf(if (isVideo.value) -1 else durationMs.value / 1000) }
+        if (!isVideo.value) {
             LaunchedEffect(Unit) {
                 while (remain > 0) {
                     delay(1000)
