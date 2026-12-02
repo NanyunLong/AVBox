@@ -158,7 +158,7 @@ class SegmentedDownloader(
         val dir = taskDir(key)
         dir.mkdirs()
         val total = probeTotalBytes(task)
-        mutate(key) { it.copy(totalBytes = total) }
+        mutate(key) { it.copy(totalBytes = total, doneBytes = 0L) }
         val dataFile = File(dir, DATA_NAME)
         val segments = planSegments(total)
         val raf = RandomAccessFile(dataFile, "rw")
@@ -166,6 +166,8 @@ class SegmentedDownloader(
         val doneMap = loadProgress(stateFile, segments.size)
         val lock = Any()
         var baseDone = doneMap.values.sum()
+        var lastPublish = 0L
+        var lastPublishTs = 0L
         mutate(key) { it.copy(doneBytes = baseDone) }
 
         try {
@@ -178,7 +180,14 @@ class SegmentedDownloader(
                         fetchSegment(task, seg, already, raf, stop, cancel) { delta ->
                             synchronized(lock) {
                                 baseDone += delta
-                                mutate(key) { it.copy(doneBytes = baseDone) }
+                                // 每 500ms 或累积 1MB 更新一次，减少 UI 刷新开销
+                                if (baseDone - lastPublish > 1_048_576L ||
+                                    System.currentTimeMillis() - lastPublishTs > 500
+                                ) {
+                                    lastPublish = baseDone
+                                    lastPublishTs = System.currentTimeMillis()
+                                    mutate(key) { it.copy(doneBytes = baseDone) }
+                                }
                             }
                         }
                         if (!stop.get() && !cancel.get()) {
