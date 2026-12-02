@@ -174,7 +174,10 @@ object OfflineStore {
 
     fun enqueue(vodName: String, episodeName: String, rawUrl: String, headers: Map<String, String>): String {
         // 优先用播放链路解析出的真实地址，NBY- 之类推送码直接下载必失败
-        val url = com.github.avbox.osc.data.ResolvedUrlStore.get(vodName, episodeName) ?: rawUrl
+        val resolvedUrl = com.github.avbox.osc.data.ResolvedUrlStore.get(vodName, episodeName) ?: rawUrl
+        // 本地代理地址（127.0.0.1:9978/proxy?...）必须还原成真实地址，
+        // 否则代理返回的响应里混着自己插入的数据，下载器解析会乱码失败
+        val url = unwrapProxyUrl(resolvedUrl)
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             AppLog.i("OfflineStore skip non-http url for $vodName / $episodeName")
             return ""
@@ -205,6 +208,20 @@ object OfflineStore {
         }
         pump()
         return key
+    }
+
+    /** 把本地代理地址还原成它包裹的原始 URL。 */
+    private fun unwrapProxyUrl(url: String): String {
+        if (!url.contains("127.0.0.1") && !url.contains("localhost")) return url
+        if (!url.contains("/proxy?")) return url
+        return runCatching {
+            val query = url.substringAfter("/proxy?", "")
+            val inner = query.split("&")
+                .firstOrNull { it.startsWith("url=") }
+                ?.substringAfter("url=")
+                ?: return url
+            java.net.URLDecoder.decode(inner, "UTF-8")
+        }.getOrDefault(url)
     }
 
     private fun guessFileName(key: String, url: String): String {
@@ -285,10 +302,14 @@ object OfflineStore {
             AppLog.e("OfflineStore", t)
             com.github.avbox.osc.util.DiagLog.e("CACHE", "hls fail ${task.episodeName}", t)
             val msg = t.message ?: t.javaClass.simpleName
-            if (d.isStopped(task.key)) d.markExternalPaused(task.key)
-            else if (msg.contains("not a playlist") || msg.contains("empty playlist")) {
-                // 不是播放列表，说明是解析页而不是真实地址
-                d.markExternalFailed(task.key, "该源需要解析，暂不支持直接缓存")
+            if (d.isStopped(task.key)) {
+                d.markExternalPaused(task.key)
+            } else if (msg.contains("not a playlist") || msg.contains("empty playlist")) {
+                // 不是播放列表：可能本身就是直链视频，按普通文件再试一次
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "retry as direct ${task.episodeName}")
+                runCatching { d.run(task.key) }.onFailure {
+                    com.github.avbox.osc.util.DiagLog.e("CACHE", "direct fail ${task.episodeName}", it)
+                }
             } else d.markExternalFailed(task.key, msg)
         } finally {
             d.endExternal(task.key)
