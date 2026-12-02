@@ -92,8 +92,24 @@ object HttpFetch {
     }
 
     fun contentLength(url: String, headers: Map<String, String>): Long {
+        // HEAD 被很多 CDN 拒绝或没返回 Content-Length，改用 GET + Range 探测
         return runCatching {
             val b = Request.Builder().url(url).head()
+            headers.forEach { (k, v) -> runCatching { b.header(k, v) } }
+            client.newCall(b.build()).execute().use { resp ->
+                val len = resp.header("Content-Length")?.toLongOrNull()
+                    ?: resp.header("Content-Range")?.substringAfter('/')?.toLongOrNull()
+                if (len != null && len > 0) return@runCatching len
+            }
+            -1L
+        }.getOrElse { -1L }
+    }
+
+    /** GET 探测：HEAD 失败时用 GET 的 Content-Length 兜底。 */
+    fun contentLengthByGet(url: String, headers: Map<String, String>): Long {
+        return runCatching {
+            val b = Request.Builder().url(url)
+                .header("Range", "bytes=0-0")
             headers.forEach { (k, v) -> runCatching { b.header(k, v) } }
             client.newCall(b.build()).execute().use { resp ->
                 resp.header("Content-Length")?.toLongOrNull()
