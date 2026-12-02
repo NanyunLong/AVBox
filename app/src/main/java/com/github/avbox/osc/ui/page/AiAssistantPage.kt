@@ -79,7 +79,7 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
         if (items.isNotEmpty()) listState.animateScrollToItem(items.size - 1)
     }
 
-    val send: () -> Unit = {
+    fun sendQuestion() {
         val q = input.trim()
         if (q.isEmpty() || busy) return
         input = ""
@@ -95,6 +95,7 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
             if (answer != null) AiAssistant.addAssistant(text)
         }
     }
+    val send: () -> Unit = { sendQuestion() }
 
     Column(
         modifier = Modifier
