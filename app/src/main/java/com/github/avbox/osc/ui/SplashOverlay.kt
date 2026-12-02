@@ -31,15 +31,24 @@ import kotlinx.coroutines.delay
 @Composable
 fun SplashOverlay(onFinished: () -> Unit) {
     val context = LocalContext.current
-    val enabled = remember { KV.get(KVKeys.SPLASH_CUSTOM_ENABLED, false) }
-    if (!enabled) {
+    val enabled = remember { mutableStateOf(KV.get(KVKeys.SPLASH_CUSTOM_ENABLED, false)) }
+    // 配置变更（如设置里改了启动图）要能重新读取
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        enabled.value = KV.get(KVKeys.SPLASH_CUSTOM_ENABLED, false)
+    }
+    if (!enabled.value) {
         androidx.compose.runtime.LaunchedEffect(Unit) { onFinished() }
         return
     }
 
-    val uriStr = remember { KV.get(KVKeys.SPLASH_CUSTOM_URI, "") }
-    val isVideo = remember { KV.get(KVKeys.SPLASH_CUSTOM_IS_VIDEO, false) }
-    val durationMs = remember { KV.get(KVKeys.SPLASH_CUSTOM_DURATION_MS, 2500) }
+    val uriStr = remember { mutableStateOf(KV.get(KVKeys.SPLASH_CUSTOM_URI, "")) }
+    val isVideo = remember { mutableStateOf(KV.get(KVKeys.SPLASH_CUSTOM_IS_VIDEO, false)) }
+    val durationMs = remember { mutableStateOf(KV.get(KVKeys.SPLASH_CUSTOM_DURATION_MS, 2500)) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        uriStr.value = KV.get(KVKeys.SPLASH_CUSTOM_URI, "")
+        isVideo.value = KV.get(KVKeys.SPLASH_CUSTOM_IS_VIDEO, false)
+        durationMs.value = KV.get(KVKeys.SPLASH_CUSTOM_DURATION_MS, 2500)
+    }
     if (uriStr.isBlank()) {
         androidx.compose.runtime.LaunchedEffect(Unit) { onFinished() }
         return
