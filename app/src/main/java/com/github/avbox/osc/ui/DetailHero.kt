@@ -46,6 +46,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -239,8 +240,11 @@ internal fun DetailHero(
         area?.takeIf { it.isNotBlank() },
         types.takeIf { it.isNotEmpty() },
     ).joinToString(MetaSeparator)
-    val descriptionText = detail?.overview?.takeIf { it.isNotBlank() }
+    val aiSummary by vm.aiSummary.collectAsStateWithLifecycle()
+    val rawDescription = detail?.overview?.takeIf { it.isNotBlank() }
         ?: description?.takeIf { it.isNotBlank() }
+    // 有 AI 看点时优先展示，原简介折叠后可见
+    val descriptionText = aiSummary?.takeIf { it.isNotBlank() } ?: rawDescription
     var descriptionExpanded by rememberSaveable(title) { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val imageHeight = (configuration.screenHeightDp * HERO_IMAGE_HEIGHT_RATIO)
