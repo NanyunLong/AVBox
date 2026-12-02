@@ -281,7 +281,7 @@ object OfflineStore {
                     }
                     when (status) {
                         "complete" -> {
-                            d.markExternalDone(source.key, File(dir, source.fileName).absolutePath, doneBytes)
+                            d.markExternalDone(source.key, doneBytes)
                             return
                         }
                         "error" -> {
