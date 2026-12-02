@@ -65,14 +65,20 @@ object OfflineStore {
                 list.filter { it.state == TaskState.DONE }.forEach { done -> addEpisodeOf(done) }
                 val ctx = appContext
                 if (ctx != null) {
-                    val active = list.filter { it.state == TaskState.RUNNING || it.state == TaskState.QUEUED }
-                    val doneBytes = active.sumOf { it.doneBytes }
-                    val totalBytes = active.sumOf { if (it.totalBytes > 0) it.totalBytes else 0L }
-                    val speed = active.sumOf { it.speedBps }
-                    if (active.isEmpty()) {
+                    val active = list.filter {
+                        it.state == TaskState.RUNNING || it.state == TaskState.QUEUED ||
+                            it.state == TaskState.PAUSED || it.state == TaskState.FAILED
+                    }
+                    val main = active.firstOrNull()
+                    if (main == null) {
                         DownloadNotifier.clear(ctx)
                     } else {
-                        DownloadNotifier.update(ctx, active.size, doneBytes, totalBytes, speed)
+                        val doneBytes = active.sumOf { it.doneBytes }
+                        val totalBytes = active.sumOf { if (it.totalBytes > 0) it.totalBytes else 0L }
+                        val speed = active.sumOf { it.speedBps }
+                        DownloadNotifier.update(
+                            ctx, main.key, main.state, active.size, doneBytes, totalBytes, speed,
+                        )
                     }
                 }
             }
@@ -204,7 +210,7 @@ object OfflineStore {
         _tasks.value = d.snapshot()
         persistTasks()
         appContext?.let { ctx ->
-            runCatching { DownloadNotifier.update(ctx, 1, 0, 0, 0) }
+            runCatching { /* 通知由状态流统一刷新 */ }
         }
         pump()
         return key
@@ -316,6 +322,9 @@ object OfflineStore {
         }
     }
 
+    fun isRunning(key: String): Boolean =
+        requireDownloader().taskOf(key)?.state == TaskState.RUNNING
+
     fun pause(key: String) = requireDownloader().pause(key)
 
     fun resume(key: String) {
@@ -324,7 +333,7 @@ object OfflineStore {
         if (task.state == TaskState.DONE) return
         d.markQueued(key)
         appContext?.let { ctx ->
-            runCatching { DownloadNotifier.update(ctx, 1, 0, 0, 0) }
+            runCatching { /* 通知由状态流统一刷新 */ }
         }
         pump()
     }
@@ -349,7 +358,7 @@ object OfflineStore {
         val d = requireDownloader()
         d.snapshot().filter { it.state == TaskState.PAUSED }.forEach { d.markQueued(it.key) }
         appContext?.let { ctx ->
-            runCatching { DownloadNotifier.update(ctx, 1, 0, 0, 0) }
+            runCatching { /* 通知由状态流统一刷新 */ }
         }
         pump()
     }
