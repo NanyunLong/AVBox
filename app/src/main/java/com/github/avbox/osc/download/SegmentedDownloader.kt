@@ -158,6 +158,7 @@ class SegmentedDownloader(
         val dir = taskDir(key)
         dir.mkdirs()
         val total = probeTotalBytes(task)
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "probe ${task.episodeName} total=$total url=${task.url.take(70)}")
         mutate(key) { it.copy(totalBytes = total, doneBytes = 0L) }
         val dataFile = File(dir, DATA_NAME)
         val segments = planSegments(total)
@@ -253,7 +254,11 @@ class SegmentedDownloader(
         }
     }
 
-    private fun probeTotalBytes(task: DownloadTask): Long = HttpFetch.contentLength(task.url, task.headers)
+    private fun probeTotalBytes(task: DownloadTask): Long {
+        var total = HttpFetch.contentLength(task.url, task.headers)
+        if (total <= 0) total = HttpFetch.contentLengthByGet(task.url, task.headers)
+        return total
+    }
 
     private fun fetchSegment(
         task: DownloadTask,
