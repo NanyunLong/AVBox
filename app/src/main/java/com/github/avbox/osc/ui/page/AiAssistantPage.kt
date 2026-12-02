@@ -177,13 +177,13 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
             .imePadding(),
     ) {
         LazyColumn(
-            modifier = Modifier.pointerInput(Unit) {
-                detectTapGestures { if (attachOpen) attachOpen = false }
-            },
             state = listState,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    detectTapGestures { if (attachOpen) attachOpen = false }
+                },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -247,9 +247,15 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
             ) {
-                listOf("相册" to { attachOpen = false; pickImage.launch("image/*") },
-                       "拍照" to { attachOpen = false; takePhoto.launch(null) },
-                       "文件" to { attachOpen = false; pickFile.launch("*/*") }).forEach { (label, act) ->
+                listOf(
+                        "思考：${when (thinking) { 0 -> "关"; 1 -> "低"; 2 -> "中"; else -> "高" }}" to {
+                            thinking = (thinking + 1) % 4
+                            KV.put(KVKeys.AI_THINKING_LEVEL, thinking)
+                        },
+                        "相册" to { attachOpen = false; pickImage.launch("image/*") },
+                        "拍照" to { attachOpen = false; takePhoto.launch(null) },
+                        "文件" to { attachOpen = false; pickFile.launch(arrayOf("*/*")) },
+                    ).forEach { (label, act) ->
                     androidx.compose.material3.FilledTonalButton(
                         onClick = act,
                         shape = RoundedCornerShape(20.dp),
@@ -271,15 +277,6 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
                     if (attachOpen) Icons.Filled.Close else Icons.Filled.Add,
                     contentDescription = "添加附件",
                     tint = if (pendingImage != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            // 思考等级：三态循环按钮
-            IconButton(onClick = { thinking = (thinking + 1) % 4; KV.put(KVKeys.AI_THINKING_LEVEL, thinking) }) {
-                Text(
-                    text = when (thinking) { 0 -> "关"; 1 -> "低"; 2 -> "中"; else -> "高" },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (thinking == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
             }
             OutlinedTextField(
