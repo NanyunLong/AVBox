@@ -232,6 +232,7 @@ object OfflineStore {
     }
 
     private suspend fun runTask(d: SegmentedDownloader, source: DownloadTask) {
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "runTask ${source.episodeName} url=${source.url.take(80)}")
         val hls = HlsDownloader(source.headers)
         // 扩展名不可信：先看 URL，再实际探测内容是不是 m3u8
         val treatAsHls = hls.isHls(source.url) ||
