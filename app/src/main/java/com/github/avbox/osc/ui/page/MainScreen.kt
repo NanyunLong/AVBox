@@ -135,6 +135,18 @@ private fun MainContent() {
     val pagerState = rememberPagerState(pageCount = { AppTab.entries.size })
     val homeViewModel: HomeViewModel = viewModel()
 
+    // 通知栏等外部入口请求跳转
+    LaunchedEffect(Unit) {
+        MainNavRequest.requests.collect { target ->
+            val idx = when (target) {
+                MainNavRequest.TARGET_OFFLINE -> AppTab.entries.indexOf(AppTab.OFFLINE)
+                MainNavRequest.TARGET_RECORDS -> AppTab.entries.indexOf(AppTab.RECORDS)
+                else -> 0
+            }
+            if (idx >= 0) pagerState.animateScrollToPage(idx)
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (homeViewModel.defaultLiveLaunched) return@LaunchedEffect
         AppBootstrap.state.collect { boot ->
