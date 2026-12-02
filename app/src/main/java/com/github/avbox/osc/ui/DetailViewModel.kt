@@ -372,7 +372,13 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             }
         }
         viewModelScope.launch {
-            sourceViewModel.searchResult.flow.collect { onSearchResult(it) }
+            sourceViewModel.searchResult.flow.collect {
+                com.github.avbox.osc.util.DiagLog.i(
+                    "SRC",
+                    "collected token=${it?.searchToken} key=${it?.sourceKey} videos=${it?.movie?.videoList?.size ?: 0}",
+                )
+                onSearchResult(it)
+            }
         }
         observeUiEvents()
         observeEngineState()
