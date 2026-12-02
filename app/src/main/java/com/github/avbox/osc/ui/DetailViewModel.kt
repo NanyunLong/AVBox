@@ -879,7 +879,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             "result key=${info.sourceKey} n=${videos.size} token=${info.searchToken}",
         )
         if (videos.isEmpty()) return
-        if (info.searchToken != currentTokenStr()) return
+        // token 过期也接受：只要搜索标题没变，结果就有效
+        // （startSourceSearch 可能被重复触发导致 token 变化）
 
         val fresh = videos.filter { v ->
             if (v.id.isNullOrEmpty()) return@filter false
