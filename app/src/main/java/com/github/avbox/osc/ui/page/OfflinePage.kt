@@ -191,7 +191,8 @@ private fun VodGroupHeader(
 
 @Composable
 private fun ActiveTaskRow(task: DownloadTask) {
-    val running = task.state == TaskState.RUNNING
+    // QUEUED 也视为进行中（pump 已接管），点它就暂停
+    val running = task.state == TaskState.RUNNING || task.state == TaskState.QUEUED
     val failed = task.state == TaskState.FAILED
     Column(
         modifier = Modifier
