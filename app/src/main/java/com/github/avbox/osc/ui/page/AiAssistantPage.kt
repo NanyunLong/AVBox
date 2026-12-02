@@ -81,7 +81,7 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
 
     val send: () -> Unit = {
         val q = input.trim()
-        if (q.isEmpty() || busy) return@let2
+        if (q.isEmpty() || busy) return
         input = ""
         items.add(ChatItem(true, q))
         AiAssistant.addUser(q)
