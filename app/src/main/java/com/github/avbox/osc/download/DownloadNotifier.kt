@@ -58,11 +58,13 @@ object DownloadNotifier {
             addAction(ACTION_TOGGLE)
             addAction(ACTION_DELETE)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.applicationContext.registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.applicationContext.registerReceiver(r, filter)
-        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.applicationContext.registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.applicationContext.registerReceiver(r, filter)
+            }
+        }.onFailure { AppLog.e("DownloadNotifier", it) }
     }
 
     private fun pending(context: Context, action: String, key: String): PendingIntent {
@@ -70,9 +72,16 @@ object DownloadNotifier {
             setPackage(context.packageName)
             putExtra(EXTRA_KEY, key)
         }
+        // requestCode 固定按 action 区分即可；key 走 extra，不用参与 requestCode，
+        // 否则 key 变化会让旧 PendingIntent 残留、点击失效
+        val reqCode = when (action) {
+            ACTION_TOGGLE -> 1001
+            ACTION_DELETE -> 1002
+            else -> 1003
+        }
         return PendingIntent.getBroadcast(
             context,
-            action.hashCode() + key.hashCode(),
+            reqCode,
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
