@@ -180,7 +180,8 @@ object OfflineStore {
 
     fun enqueue(vodName: String, episodeName: String, rawUrl: String, headers: Map<String, String>): String {
         // 优先用播放链路解析出的真实地址，NBY- 之类推送码直接下载必失败
-        val resolvedUrl = com.github.avbox.osc.data.ResolvedUrlStore.get(vodName, episodeName) ?: rawUrl
+        // 播放器的解析地址是一次性签名链接，拿来缓存会拿到失效页面，必须用自己的解析结果
+        val resolvedUrl = rawUrl
         // 本地代理地址（127.0.0.1:9978/proxy?...）必须还原成真实地址，
         // 否则代理返回的响应里混着自己插入的数据，下载器解析会乱码失败
         val url = unwrapProxyUrl(resolvedUrl)
@@ -321,6 +322,9 @@ object OfflineStore {
             d.endExternal(task.key)
         }
     }
+
+    fun stateOf(key: String): TaskState =
+        requireDownloader().taskOf(key)?.state ?: TaskState.CANCELED
 
     fun isRunning(key: String): Boolean =
         requireDownloader().taskOf(key)?.state == TaskState.RUNNING
