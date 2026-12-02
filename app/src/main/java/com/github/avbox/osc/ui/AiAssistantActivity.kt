@@ -6,7 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.github.avbox.osc.ui.page.AiAssistantPage
-import com.github.avbox.osc.ui.theme.AVTheme
+import com.github.avbox.osc.ui.theme.AppTheme
 
 class AiAssistantActivity : ComponentActivity() {
 
@@ -15,8 +15,8 @@ class AiAssistantActivity : ComponentActivity() {
         // 丝滑跳转：从右侧滑入，返回时滑出
         overridePendingTransition(android.R.anim.slide_in_left, android.R.anim.slide_out_right)
         setContent {
-            AVTheme {
-                AiAssistantPage()
+            AppTheme {
+                AiAssistantPage(androidx.compose.foundation.layout.PaddingValues())
             }
         }
     }
