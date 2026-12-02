@@ -1,0 +1,82 @@
+package com.github.avbox.osc.player
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import com.github.avbox.osc.R
+import com.github.avbox.osc.ui.DetailActivity
+import com.github.avbox.osc.util.AppLog
+
+/** 画中画播放时同步到通知栏：标题、集数、播放/暂停状态、关闭按钮。 */
+object PlaybackNotification {
+
+    private const val CHANNEL_ID = "taobox_playback"
+    private const val NOTIFY_ID = 9002
+    private const val ACTION_CLOSE = "taobox.playback.close"
+
+    fun update(context: Context, title: String, episode: String, playing: Boolean, isPip: Boolean) {
+        runCatching {
+            val mgr = context.getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !mgr.areNotificationsEnabled()) return
+
+            channel(context)
+            val content = PendingIntent.getActivity(
+                context, 0,
+                Intent(context, DetailActivity::class.java).apply {
+                    putExtra("target", "play")
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val close = PendingIntent.getBroadcast(
+                context, 0,
+                Intent(context, PlaybackNotificationReceiver::class.java).setAction(ACTION_CLOSE),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+            val text = buildString {
+                if (episode.isNotBlank()) append(episode)
+                append(" · ").append(if (playing) "播放中" else "已暂停")
+                if (isPip) append(" · 画中画")
+            }
+
+            val n = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_tab_offline)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(content)
+                .setOngoing(isPip)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .addAction(R.drawable.ic_dl_delete, "关闭", close)
+                .build()
+            mgr.notify(NOTIFY_ID, n)
+        }.onFailure { AppLog.e("PlaybackNotification", it) }
+    }
+
+    fun clear(context: Context) {
+        runCatching {
+            val mgr = context.getSystemService(NotificationManager::class.java) ?: return
+            mgr.cancel(NOTIFY_ID)
+        }
+    }
+
+    private fun channel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val mgr = context.getSystemService(NotificationManager::class.java) ?: return
+        val ch = NotificationChannel(CHANNEL_ID, "播放通知", NotificationManager.IMPORTANCE_LOW)
+        mgr.createNotificationChannel(ch)
+    }
+}
+
+class PlaybackNotificationReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == "taobox.playback.close") {
+            PlaybackNotification.clear(context)
+        }
+    }
+}
