@@ -65,6 +65,10 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     var aiModel by remember { mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.AI_MODEL, "deepseek-chat")) }
     var aiHasKey by remember { mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.AI_API_KEY, "").isNotEmpty()) }
     // 必须用 Compose 状态，否则 KV 改了界面不刷新，开关看起来「点不动」
+    var splashEnabled by remember {
+        mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.SPLASH_CUSTOM_ENABLED, false))
+    }
+    var splashDialog by remember { mutableStateOf(false) }
     var pipOnLeave by remember {
         mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false))
     }
@@ -258,6 +262,15 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
+                        title = "自定义启动画面",
+                        leadingIconRes = R.drawable.ic_taobox_gift,
+                        subtitle = "用图片或视频替换启动画面，等比铺满全屏",
+                        valueText = if (splashEnabled) "已启用" else "关闭",
+                        onClick = { splashDialog = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
                         title = stringResource(R.string.settings_danmu_api),
                         leadingIconRes = R.drawable.ic_pref_danmu_api,
                         valueText = stringResource(if (danmuConfig.api.isEmpty()) R.string.common_not_set else R.string.common_set),
@@ -376,6 +389,63 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                     com.github.avbox.osc.util.KVKeys.SUBTITLE_API, text.trim(),
                 )
                 subtitleApiDialog = false
+            },
+        )
+    }
+
+    if (splashDialog) {
+        val ctx = LocalContext.current
+        val pickImg = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+        ) { uri ->
+            if (uri != null) {
+                runCatching {
+                    ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.SPLASH_CUSTOM_URI, uri.toString())
+                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.SPLASH_CUSTOM_IS_VIDEO, false)
+                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.SPLASH_CUSTOM_ENABLED, true)
+                splashEnabled = true
+                splashDialog = false
+            }
+        }
+        val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+        ) { uri ->
+            if (uri != null) {
+                runCatching {
+                    ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.SPLASH_CUSTOM_URI, uri.toString())
+                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.SPLASH_CUSTOM_IS_VIDEO, true)
+                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.SPLASH_CUSTOM_ENABLED, true)
+                splashEnabled = true
+                splashDialog = false
+            }
+        }
+        AVBoxAlertDialog(
+            onDismissRequest = { splashDialog = false },
+            title = { Text("自定义启动画面") },
+            text = {
+                Column {
+                    Text("图片或视频会等比放大铺满全屏，点击可跳过。", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                        TextButton(onClick = { pickImg.launch("image/*") }) { Text("选图片") }
+                        TextButton(onClick = { pickVideo.launch("video/*") }) { Text("选视频") }
+                    }
+                    if (splashEnabled) {
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(onClick = {
+                            com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.SPLASH_CUSTOM_ENABLED, false)
+                            splashEnabled = false
+                            splashDialog = false
+                        }) { Text("恢复默认启动画面") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { splashDialog = false }) { Text("完成") }
             },
         )
     }
