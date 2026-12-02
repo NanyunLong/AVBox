@@ -24,6 +24,7 @@ interface VideoGestureActions {
 }
 
 data class VideoGestureSession(
+    val pipMode: Boolean = false,
     val inPlayback: Boolean,
     val canChangePosition: Boolean,
     val enableInNormal: Boolean,
@@ -140,6 +141,7 @@ class VideoGestureHandler(
     }
 
     private fun decideMode(dx: Float, dy: Float, s: VideoGestureSession): Mode {
+        if (s.pipMode) return Mode.NONE
         if (s.locked) return Mode.NONE
         if (!s.inPlayback) return Mode.NONE
         val horizontal = kotlin.math.abs(dx) > kotlin.math.abs(dy)
