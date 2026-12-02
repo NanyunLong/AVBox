@@ -162,7 +162,6 @@ private fun SourceCard(name: String, selected: Boolean, onClick: () -> Unit) {
 internal fun SourceSection(vm: DetailViewModel, currentSourceName: String?) {
     val sourceChips by vm.sourceChips.collectAsState()
     val sourcesSearching by vm.sourcesSearching.collectAsState()
-    if (!sourcesSearching && sourceChips.isEmpty()) return
     val listState = rememberLazyListState()
     LaunchedEffect(currentSourceName) {
         if (currentSourceName != null) listState.scrollToItem(0)
@@ -187,13 +186,24 @@ internal fun SourceSection(vm: DetailViewModel, currentSourceName: String?) {
                     .weight(1f)
                     .padding(start = 8.dp),
             )
-            if (sourcesSearching) {
-                Text(
-                    text = stringResource(R.string.detail_finding_source),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = when {
+                    sourcesSearching -> stringResource(R.string.detail_finding_source)
+                    sourceChips.isEmpty() -> "未找到其他可用源"
+                    else -> "${sourceChips.size} 个可用"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!sourcesSearching && sourceChips.isEmpty()) {
+            Text(
+                text = "其他源没有同名影片，或源站暂不可用",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            return@Column
         }
         LazyRow(
             state = listState,
