@@ -86,6 +86,7 @@ object KVKeys {
     const val EXO_CACHE_SIZE_MB = "exo_cache_size_mb"
     const val EXO_CACHE_SIZE_MB_DEFAULT = 512
     const val OFFLINE_CONCURRENCY = "offline_concurrency"
+    const val PIP_ON_LEAVE = "pip_on_leave"
     const val DANMU_OPEN = "danmu_open"
     const val DANMU_MAX_LINE = "danmu_max_line"
     const val DANMU_SPEED = "danmu_speed"
