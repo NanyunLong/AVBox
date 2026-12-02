@@ -144,8 +144,8 @@ class VideoGestureHandler(
             return if (s.canChangePosition) Mode.SEEK else Mode.NONE
         }
         if (s.fromTopBand) return Mode.NONE
+        // 只有详情页内嵌小窗才禁手势；竖屏全屏与横屏全屏一视同仁
         if (s.previewMode) return Mode.NONE
-        if (!s.fullScreen && !s.enableInNormal) return Mode.NONE
         if (s.verticalSlidingDisabled) return Mode.NONE
         return if (lastX >= s.screenWidth / 2f) Mode.VOLUME else Mode.BRIGHTNESS
     }
