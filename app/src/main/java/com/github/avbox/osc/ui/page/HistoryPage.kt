@@ -162,6 +162,15 @@ internal fun HistoryTab(
                                 onLongClick = {
                                     if (editMode) onToggleSelected(itemKey) else onRequestDelete(item)
                                 },
+                                onPlayClick = {
+                                    if (editMode) {
+                                        onToggleSelected(itemKey)
+                                    } else {
+                                        context.jumpToDetail(
+                                            item.id, item.sourceKey, item.name, item.pic, autoPlay = true,
+                                        )
+                                    }
+                                },
                             )
                         }
                     }
