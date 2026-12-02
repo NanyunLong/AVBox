@@ -359,6 +359,17 @@ class DanmakuApi {
             return BUILTIN_API
         }
 
+        /** 手动搜索失败时回退到内置接口再试一次。 */
+        suspend fun searchListWithFallback(name: String?, episode: String?): List<DanmuSearchResult> {
+            return try {
+                searchList(name, episode)
+            } catch (t: Throwable) {
+                AppLog.e("DanmakuApi", t)
+                // 自定义 API 失败，回退内置
+                searchBuiltinList(BUILTIN_API, name, AtomicInteger().incrementAndGet())
+            }
+        }
+
         private fun hasPlaceholder(apiUrl: String?): Boolean {
             val text = apiUrl ?: return false
             return text.contains("{name}") || text.contains("{episode}")
