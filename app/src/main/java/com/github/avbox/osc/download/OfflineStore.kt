@@ -262,6 +262,13 @@ object OfflineStore {
 
     private suspend fun runTask(d: SegmentedDownloader, source: DownloadTask) {
         com.github.avbox.osc.util.DiagLog.i("CACHE", "runTask ${source.episodeName} url=${source.url.take(80)}")
+        // 页面按钮/进度条依赖 RUNNING 状态：aria2、HLS、分片三条路径都从这里标
+        d.markExternalRunning(source.key)
+        // 入队时先探测真实大小，避免全程只显示几百 KB
+        runCatching {
+            val len = com.github.avbox.osc.download.HttpFetch.contentLength(source.url, source.headers)
+            if (len > 0) d.setExternalTotalPreserveDone(source.key, len)
+        }
         // 优先用 aria2 多连接下载直链
         val useAria2 = !HlsDownloader(source.headers).isHls(source.url)
         if (useAria2) {
@@ -299,7 +306,10 @@ object OfflineStore {
                             d.markExternalFailed(source.key, "aria2 error $errCode")
                             return
                         }
-                        "paused", "removed" -> break
+                        "paused", "removed" -> {
+                            if (d.isStopped(source.key)) d.markExternalPaused(source.key)
+                            break
+                        }
                     }
                 }
             }
