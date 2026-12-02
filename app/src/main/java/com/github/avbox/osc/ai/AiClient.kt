@@ -180,7 +180,7 @@ object AiClient {
     }
 
     /** 思考等级 0=快 1=标准 2=深度，映射到 reasoning_effort / temperature。 */
-    fun thinkingLevel(): Int = KV.get(KVKeys.AI_THINKING_LEVEL, 1).coerceIn(0, 2)
+    fun thinkingLevel(): Int = KV.get(KVKeys.AI_THINKING_LEVEL, 1).coerceIn(0, 3)
 
     /** 多模态对话：text 为文字，imageBase64 可选（data URI 或纯 base64）。 */
     suspend fun chatWithImage(
@@ -222,13 +222,16 @@ object AiClient {
                 val body = JSONObject().apply {
                     put("model", c.model)
                     put("messages", messages)
-                    put("temperature", when (thinkingLevel()) { 0 -> 0.1; 2 -> 0.7; else -> 0.4 })
+                    put("temperature", when (thinkingLevel()) {
+                        0 -> 0.05; 1 -> 0.3; 2 -> 0.5; else -> 0.7
+                    })
                     put("max_tokens", maxTokens)
                     put("stream", false)
                     put("reasoning_effort", when (thinkingLevel()) {
-                        0 -> "low"
-                        2 -> "high"
-                        else -> "medium"
+                        0 -> "none"
+                        1 -> "low"
+                        2 -> "medium"
+                        else -> "high"
                     })
                 }
                 val req = Request.Builder()
