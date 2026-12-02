@@ -472,6 +472,12 @@ class PlayUrlResolver(private val host: Host) {
         }
         val headers = PlaybackController.extractHeaders(result)
         val bridge = host.view()
+        // 已经解析出可播放地址：立即清掉「正在嗅探 / 正在解析」的转圈提示
+        bridge?.runOnUi {
+            bridge.hideTipOnUiThread()
+            stopParse()
+            parseHandler.removeMessages(MSG_PARSE_TIMEOUT)
+        }
         if (result.has("jxFrom") && bridge != null) {
             val jxFrom = result.optString("jxFrom")
             bridge.runOnUi { bridge.toast(str(R.string.player_parse_from, jxFrom)) }
