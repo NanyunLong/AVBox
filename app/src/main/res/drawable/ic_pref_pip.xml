@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M120-200v-560h720v560H120Zm80-80h560v-400H200v400Zm-40 120q-17 0-28.5-11.5T40-200q0-17 11.5-28.5T80-240h800q17 0 28.5 11.5T920-200q0 17-11.5 28.5T880-160H80Zm440-200v-280l200 140-200 140Zm-400 0v-280h200v280H120Z"/>
+    </group>
+</vector>
