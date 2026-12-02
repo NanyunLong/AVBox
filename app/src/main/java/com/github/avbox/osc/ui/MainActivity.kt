@@ -35,7 +35,20 @@ class MainActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         applyStatusBarAppearance()
+        intent?.getStringExtra("target")?.let { target ->
+            com.github.avbox.osc.ui.page.MainNavRequest.navigate(target)
+            intent?.removeExtra("target")
+        }
         PlaybackService.prewarm(this, PREWARM_ON_RESUME_DELAY_MS)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        this.intent = intent
+        intent.getStringExtra("target")?.let { target ->
+            com.github.avbox.osc.ui.page.MainNavRequest.navigate(target)
+            intent.removeExtra("target")
+        }
     }
 
     override fun init() {
