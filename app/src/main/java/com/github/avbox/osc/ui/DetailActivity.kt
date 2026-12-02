@@ -452,7 +452,7 @@ class DetailActivity : BaseActivity(), PageHost {
         super.onPictureInPictureModeChanged(isInPip, newConfig)
         setPlayerTouchBlocked(isInPip)
         // 同步播放内容到通知栏：标题、集数、播放状态
-        val vod = vm.playingVodInfo
+        val vod = vm.vodInfo
         val title = vod?.name ?: ""
         val episode = vod?.playNote ?: ""
         val playing = playContainer?.viewBridge()?.playState() == com.github.avbox.osc.player.core.PlayState.PLAYING
@@ -461,7 +461,7 @@ class DetailActivity : BaseActivity(), PageHost {
 
     override fun onResume() {
         super.onResume()
-        lastVodInfo = vm.playingVodInfo
+        lastVodInfo = vm.vodInfo
         applyStatusBarAppearance()
         playContainer?.hostResume()
         syncEpisodeAfterMusicPage()
