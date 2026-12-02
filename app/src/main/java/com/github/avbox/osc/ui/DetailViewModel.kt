@@ -860,7 +860,11 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     }
 
     private fun onSearchResult(data: AbsXml?) {
-        val info = data ?: return
+        val info = data ?: run {
+            com.github.avbox.osc.util.DiagLog.i("SRC", "result null")
+            return
+        }
+        com.github.avbox.osc.util.DiagLog.i("SRC", "result key=${info.sourceKey} videos=${info.movie?.videoList?.size ?: 0} token=${info.searchToken}")
         if (info.searchToken != currentTokenStr()) return
         pendingSearchDone.remove(info.sourceKey)?.complete(Unit)
         val videos = info.movie?.videoList.orEmpty()
