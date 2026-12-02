@@ -168,8 +168,11 @@ class DanmakuApi {
         private suspend fun searchBuiltinList(apiUrl: String, name: String?, seq: Int): List<DanmuSearchResult> {
             val baseUrl = normalizeBaseUrl(apiUrl)
             val searchUrl = baseUrl + "/api/v2/search/episodes?anime=" + encode(Trans.t2s(name ?: ""))
+            AppLog.i("echo-danmaku list search: $searchUrl")
             val body = requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), searchUrl, TAG), seq, true)
-            return parseBuiltinSearchList(body, baseUrl)
+            val list = parseBuiltinSearchList(body, baseUrl)
+            AppLog.i("echo-danmaku list result: ${list.size} items, bodyLen=${body.length}")
+            return list
         }
 
         private suspend fun searchBuiltin(apiUrl: String, name: String?, episode: String?, seq: Int): String? {
