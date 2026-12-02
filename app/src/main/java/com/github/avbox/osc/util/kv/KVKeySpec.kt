@@ -86,6 +86,7 @@ class KVKeySpec : KVDecoder.TypeRegistry {
             register(KVKeys.AI_DIAGNOSE, true)
             register(KVKeys.AI_SUMMARY, true)
             register(KVKeys.AI_ASSISTANT_ONLINE_DOC, true)
+            register(KVKeys.AI_THINKING_LEVEL, 1)
             register(KVKeys.SUBTITLE_API, "")
             register(KVKeys.SUBTITLE_API_TOKEN, "")
             register(KVKeys.SUBTITLE_TEXT_SIZE, 0)
