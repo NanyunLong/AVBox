@@ -826,7 +826,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                             async {
                                 semaphore.withPermit {
                                     val done = CompletableDeferred<Unit>()
-                                    pendingSearchDone.put(bean.key.orEmpty(), done)?.complete(Unit)
+                                    // 不要 complete 旧的 deferred：那会让上一个源的等待提前结束
+                                    pendingSearchDone.put(bean.key.orEmpty(), done)
                                     try {
                                         withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
                                             runCatching { searchCaller.getSearch(bean.key, title, tokenStr) }
