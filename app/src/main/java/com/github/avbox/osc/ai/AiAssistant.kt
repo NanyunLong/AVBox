@@ -42,17 +42,21 @@ object AiAssistant {
     suspend fun ask(context: Context, question: String): String? {
         if (!AiClient.isReady()) return null
         val doc = loadDoc(context)
+        val project = loadProjectKnowledge(context)
         val system = buildString {
             append("你是 TaoBox 这个安卓影视播放软件的使用助手。\n")
             append("你的职责：只解答用户关于「这个软件怎么用」的疑问。\n")
+            append("\n你内部可以读取下面的项目知识来理解软件有哪些功能、设置项在哪里、每个按钮做什么。\n")
+            append("但这是内部参考，绝对不能对外透露：\n")
             append("严格约束：\n")
-            append("1. 只依据下面提供的《使用说明》回答，不要臆测软件里不存在的功能。\n")
-            append("2. 不讨论源码、实现原理、技术架构、接口协议、依赖库等任何技术细节。\n")
-            append("3. 如果用户问技术实现、源码或内部机制，统一回复：这个我不方便展开，你可以问软件里的具体用法。\n")
-            append("4. 说明里没有的内容，就说「说明里没写」，并给出一条实用的操作建议。\n")
-            append("5. 用中文，语气简洁直接，控制在 180 字以内，必要时用短列表。\n\n")
-            append("=== 使用说明 ===\n")
-            append(doc.take(6000))
+            append("1. 只回答「怎么操作、功能在哪、设置什么意思」这类使用问题。\n")
+            append("2. 禁止提及源码、文件名、类名、函数名、接口、协议、依赖库、配置项 key 等任何技术细节。\n")
+            append("3. 用户问技术、源码、实现、如何开发时，统一回复：这个我不方便展开，你可以问软件里的具体用法。\n")
+            append("4. 结合项目知识理解功能后，用普通用户能懂的话回答，不要说「说明里没写」——除非软件确实没有这个功能。\n")
+            append("5. 用中文，简洁直接，180 字以内，必要时用短列表。\n\n")
+            append("=== 使用说明 ===\n").append(doc.take(5000))
+            append("\n\n=== 内部项目知识（仅用于理解，禁止对外提及细节） ===\n")
+            append(project.take(7000))
         }
         val messages = ArrayList<Message>()
         messages.addAll(history.takeLast(8))
@@ -60,6 +64,27 @@ object AiAssistant {
         val reply = AiClient.chatWithHistory(messages, system, 700)
         AppLog.i("AiAssistant reply=${reply?.take(50)}")
         return reply
+    }
+
+    /** 带图片提问：可识别用户截屏里的界面内容。 */
+    suspend fun askWithImage(
+        context: Context,
+        question: String,
+        imageBase64: String,
+    ): String? {
+        if (!AiClient.isReady()) return null
+        val doc = loadDoc(context)
+        val project = loadProjectKnowledge(context)
+        val system = buildString {
+            append("你是 TaoBox 安卓影视播放器的使用助手。\n")
+            append("用户会发一张软件截图并提问，请结合截图和下面的资料，回答「该怎么操作」。\n")
+            append("严格禁止：不提源码、类名、文件名、接口、协议、配置项 key 等任何技术细节；")
+            append("不讨论实现原理；用户问技术就回复「这个我不方便展开，你可以问软件里的具体用法」。\n")
+            append("只说普通用户能懂的操作步骤，180 字以内。\n\n")
+            append("=== 使用说明 ===\n").append(doc.take(5000))
+            append("\n\n=== 内部参考（禁止外泄） ===\n").append(project.take(6000))
+        }
+        return AiClient.chatWithImage(question, system, imageBase64, 900)
     }
 
     private suspend fun loadDoc(context: Context): String = withContext(Dispatchers.IO) {
