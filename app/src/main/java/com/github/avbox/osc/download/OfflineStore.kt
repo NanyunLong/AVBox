@@ -262,6 +262,8 @@ object OfflineStore {
         try {
             com.github.avbox.osc.util.DiagLog.i("CACHE", "hls parse start ${task.episodeName}")
             val playlist = hls.parse(task.url)
+            val estimate = hls.estimateTotalBytes(playlist)
+            d.setExternalTotal(task.key, estimate)
             com.github.avbox.osc.util.DiagLog.i("CACHE", "hls segments=${playlist.segments.size}")
             hls.download(
                 playlist,
