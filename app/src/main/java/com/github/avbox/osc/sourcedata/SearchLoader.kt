@@ -59,9 +59,11 @@ class SearchLoader(
                 val spider = ApiConfig.get().getCSP(sourceBean)
                 SpiderReaper.track(spider) { spider.searchContent(wd, false) }
             }
+            com.github.avbox.osc.util.DiagLog.i("SRC", "spider done key=${sourceBean.key} len=${search?.length ?: 0}")
             withContext(Dispatchers.IO) {
                 if (!TextUtils.isEmpty(search)) {
-                    resultParser.json(result, search, sourceBean.key, searchToken)
+                    val parsed = resultParser.json(result, search, sourceBean.key, searchToken)
+                    com.github.avbox.osc.util.DiagLog.i("SRC", "parse key=${sourceBean.key} videos=${parsed?.movie?.videoList?.size ?: 0}")
                 } else {
                     resultParser.json(result, "", sourceBean.key, searchToken)
                 }
