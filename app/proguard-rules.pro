@@ -266,15 +266,6 @@
     public static *** log(...);
 }
 
--assumenosideeffects class com.github.avbox.osc.util.AppLog {
-    public static *** d(...);
-    public static *** i(...);
-    public static *** e(...);
-    public static *** debugI(...);
-    public static *** longI(...);
-    public static *** longE(...);
-}
-
 -assumenosideeffects class com.undcover.freedom.pyramid.PyLog {
     public static *** v(...);
     public static *** d(...);
@@ -320,3 +311,6 @@
     *** longE(...);
     *** getArgsStr(...);
 }
+
+# 保留日志类，便于运行期诊断
+-keep class com.github.avbox.osc.util.AppLog { *; }
