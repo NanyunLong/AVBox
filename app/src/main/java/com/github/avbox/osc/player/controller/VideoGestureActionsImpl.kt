@@ -87,7 +87,9 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
             enableInNormal = host.gestureEnableInNormal(),
             fullScreen = host.state.playerState == BasePlayerView.PLAYER_FULL_SCREEN,
             locked = host.isLocked,
-            previewMode = host.state.previewMode,
+            // 竖屏全屏也允许手势：只在「详情页内嵌小窗」时才禁用
+            previewMode = host.state.previewMode &&
+                host.state.playerState != BasePlayerView.PLAYER_FULL_SCREEN,
             paused = paused,
             gestureEnabled = host.gestureEnabled(),
             verticalSlidingDisabled = GestureHelper.isControlDisabled(),
