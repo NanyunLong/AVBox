@@ -170,7 +170,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
                         title = "启用 AI 辅助",
-                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        leadingIconRes = R.drawable.ic_pref_ai,
                         subtitle = "OpenAI 兼容接口，如 DeepSeek / 硅基流动 / Ollama",
                         checked = aiEnabled,
                         onCheckedChange = { v ->
@@ -182,7 +182,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = "接口地址",
-                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        leadingIconRes = R.drawable.ic_pref_ai_url,
                         valueText = aiBase.ifEmpty { "未设置" },
                         onClick = { aiBaseDialog = true },
                     )
@@ -190,7 +190,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = "API Key",
-                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        leadingIconRes = R.drawable.ic_pref_ai_key,
                         valueText = if (aiHasKey) "已设置" else "未设置",
                         onClick = { aiKeyDialog = true },
                     )
@@ -198,7 +198,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = "模型",
-                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        leadingIconRes = R.drawable.ic_pref_ai_model,
                         valueText = aiModel.ifEmpty { "未设置" },
                         onClick = { aiModelDialog = true },
                     )
@@ -206,7 +206,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
                         title = "AI 辅助换源",
-                        leadingIconRes = R.drawable.ic_pref_auto_switch_line,
+                        leadingIconRes = R.drawable.ic_pref_ai_source,
                         subtitle = "规则匹配不到时，让 AI 判断哪些源是同一部剧",
                         checked = aiJudge,
                         onCheckedChange = { v ->
@@ -247,7 +247,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
                         title = "退出时画中画播放",
-                        leadingIconRes = R.drawable.ic_pref_danmu,
+                        leadingIconRes = R.drawable.ic_pref_pip,
                         subtitle = "按 Home 键切走时，视频缩成小窗继续播放",
                         checked = pipOnLeave,
                         onCheckedChange = { v ->
@@ -267,7 +267,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = "在线字幕 API",
-                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        leadingIconRes = R.drawable.ic_pref_subtitle_api,
                         valueText = if (com.github.avbox.osc.util.KV
                                 .get(com.github.avbox.osc.util.KVKeys.SUBTITLE_API, "").isEmpty()
                         ) "未设置" else "已设置",
