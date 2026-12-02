@@ -404,6 +404,9 @@ class DetailActivity : BaseActivity(), PageHost {
 
     fun setPlayerTouchBlocked(blocked: Boolean) {
         playContainer?.touchBlocked = blocked
+        // 画中画里同时隐藏控件层，避免把前台按钮带进去
+        // 直接操作 UI 状态，隐藏控件层
+        playContainer?.uiState()?.updateControlsVisible(!blocked)
     }
 
     fun isFullBox(): Boolean {
@@ -447,12 +450,18 @@ class DetailActivity : BaseActivity(), PageHost {
         newConfig: Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPip, newConfig)
-        // 画中画里隐藏控件，退出时恢复
         setPlayerTouchBlocked(isInPip)
+        // 同步播放内容到通知栏：标题、集数、播放状态
+        val vod = vm.playingVodInfo
+        val title = vod?.name ?: ""
+        val episode = vod?.playNote ?: ""
+        val playing = playContainer?.viewBridge()?.playState() == com.github.avbox.osc.player.core.PlayState.PLAYING
+        PlaybackNotification.update(this, title, episode, playing, isInPip)
     }
 
     override fun onResume() {
         super.onResume()
+        lastVodInfo = vm.playingVodInfo
         applyStatusBarAppearance()
         playContainer?.hostResume()
         syncEpisodeAfterMusicPage()
