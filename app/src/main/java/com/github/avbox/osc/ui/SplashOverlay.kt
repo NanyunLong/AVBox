@@ -32,12 +32,18 @@ import kotlinx.coroutines.delay
 fun SplashOverlay(onFinished: () -> Unit) {
     val context = LocalContext.current
     val enabled = remember { KV.get(KVKeys.SPLASH_CUSTOM_ENABLED, false) }
-    if (!enabled) return
+    if (!enabled) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { onFinished() }
+        return
+    }
 
     val uriStr = remember { KV.get(KVKeys.SPLASH_CUSTOM_URI, "") }
     val isVideo = remember { KV.get(KVKeys.SPLASH_CUSTOM_IS_VIDEO, false) }
     val durationMs = remember { KV.get(KVKeys.SPLASH_CUSTOM_DURATION_MS, 2500) }
-    if (uriStr.isBlank()) return
+    if (uriStr.isBlank()) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { onFinished() }
+        return
+    }
 
     val uri = remember { Uri.parse(uriStr) }
     val visible = remember { mutableStateOf(true) }
