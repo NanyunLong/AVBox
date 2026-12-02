@@ -442,8 +442,11 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         return true
     }
 
+    private var pendingAutoPlay = false
+
     private fun parseTarget(intent: Intent?): DetailNavStack.Target? {
         val bundle = intent?.extras ?: return null
+        pendingAutoPlay = bundle.getBoolean("taobox.autoPlay", false)
         return DetailNavStack.Target(
             vodId = bundle.getString("id", "").orEmpty(),
             sourceKey = bundle.getString("sourceKey", "").orEmpty(),
@@ -750,6 +753,11 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                 if (!playingList.isNullOrEmpty()) switchSnapshot = null
                 _pageState.value = PageState.Ready
                 bumpRevision()
+                if (pendingAutoPlay && !playingList.isNullOrEmpty()) {
+                    pendingAutoPlay = false
+                    com.github.avbox.osc.util.DiagLog.i("SRC", "autoPlay after detail ready")
+                    onPlayRequested(DetailPlaybackEntry.Episode)
+                }
                 if (playingList.isNullOrEmpty()) {
                     if (retryDetailOnce("no-line")) return@launch
                     AppLog.i("echo-detail-no-line key=$sourceKey id=$vodId name=${info.name}")
