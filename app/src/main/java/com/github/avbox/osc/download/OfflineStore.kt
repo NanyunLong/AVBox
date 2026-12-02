@@ -72,7 +72,11 @@ object OfflineStore {
                     val main = active.firstOrNull()
                     if (main == null) {
                         DownloadNotifier.clear(ctx)
+                        // 没有任务时关闭 aria2 进程，不常驻后台
+                        Aria2Rpc.stop()
                     } else {
+                        // 有任务时确保 aria2 已启动
+                        Aria2Rpc.start(ctx)
                         val doneBytes = active.sumOf { it.doneBytes }
                         val totalBytes = active.sumOf { if (it.totalBytes > 0) it.totalBytes else 0L }
                         val speed = active.sumOf { it.speedBps }
@@ -257,6 +261,39 @@ object OfflineStore {
 
     private suspend fun runTask(d: SegmentedDownloader, source: DownloadTask) {
         com.github.avbox.osc.util.DiagLog.i("CACHE", "runTask ${source.episodeName} url=${source.url.take(80)}")
+        // 优先用 aria2 多连接下载直链
+        val useAria2 = !HlsDownloader(source.headers).isHls(source.url)
+        if (useAria2) {
+            val dir = File(rootDir(), source.key).apply { mkdirs() }
+            val gid = Aria2Rpc.addUri(source.url, source.headers, dir.absolutePath, source.fileName)
+            if (gid != null) {
+                com.github.avbox.osc.util.DiagLog.i("ARIA2", "gid=$gid url=${source.url.take(60)}")
+                while (true) {
+                    if (d.isCanceled(source.key)) break
+                    Thread.sleep(1000)
+                    val st = Aria2Rpc.tellStatus(gid) ?: break
+                    val status = st.optString("status", "")
+                    val doneBytes = st.optString("completedLength", "0").toLongOrNull() ?: 0L
+                    val totalBytes = st.optString("totalLength", "0").toLongOrNull() ?: 0L
+                    val speed = st.optString("downloadSpeed", "0").toLongOrNull() ?: 0L
+                    if (doneBytes > 0 && totalBytes > 0) {
+                        d.updateExternalProgress(source.key, totalBytes, doneBytes, speed)
+                    }
+                    when (status) {
+                        "complete" -> {
+                            d.markExternalDone(source.key, File(dir, source.fileName).absolutePath, doneBytes)
+                            return
+                        }
+                        "error" -> {
+                            val errCode = st.optString("errorCode", "")
+                            d.markExternalFailed(source.key, "aria2 error $errCode")
+                            return
+                        }
+                        "paused", "removed" -> break
+                    }
+                }
+            }
+        }
         val hls = HlsDownloader(source.headers)
         // 扩展名不可信：先看 URL，再实际探测内容是不是 m3u8
         val treatAsHls = hls.isHls(source.url) ||
