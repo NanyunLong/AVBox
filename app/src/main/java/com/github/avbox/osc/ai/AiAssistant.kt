@@ -93,6 +93,23 @@ object AiAssistant {
         }.getOrElse { DEFAULT_DOC }
     }
 
+    private suspend fun loadProjectKnowledge(context: Context): String = withContext(Dispatchers.IO) {
+        // 从 GitHub 拉取仓库 README 和 SKILL.md，让 AI 理解项目但不外泄技术细节
+        val base = "https://raw.githubusercontent.com/ShanguiL/AVBox/main/"
+        val files = listOf("README.md", "skill/SKILL.md", "skill/avbox-mobile-ui-spec.md")
+        val sb = StringBuilder()
+        for (f in files) {
+            try {
+                val url = base + f
+                val text = java.net.URL(url).readText()
+                sb.append("
+=== $f ===
+").append(text.take(3000))
+            } catch (_: Exception) {}
+        }
+        sb.toString()
+    }
+
     private val DEFAULT_DOC = """
         TaoBox 使用说明
 
