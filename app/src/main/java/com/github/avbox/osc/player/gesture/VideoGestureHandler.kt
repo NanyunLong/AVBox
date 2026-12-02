@@ -51,7 +51,7 @@ class VideoGestureHandler(
     val longPressTimeoutMs: Long = 500L,
     val doubleTapTimeoutMs: Long = 300L,
     val doubleTapMinTimeMs: Long = 40L,
-    private val commitFraction: Float = 0.10f,
+    private val commitFraction: Float = 0.02f,
 ) {
 
     enum class Mode { UNDECIDED, SEEK, BRIGHTNESS, VOLUME, NONE }
@@ -118,6 +118,9 @@ class VideoGestureHandler(
                 if (ady <= commitPx) return false
             }
             mode = decideMode(dx, dy, s)
+            // 触发瞬间重置基准点，避免把触发前的累积位移一次性跳进去
+            downX = x
+            downY = y
         }
         return when (mode) {
             Mode.SEEK -> {
