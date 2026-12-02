@@ -26,6 +26,7 @@ class PlayerUiState {
     var locked: Boolean by mutableStateOf(false)
         private set
 
+    var pipMode: Boolean by mutableStateOf(false)
     var controlsVisible: Boolean by mutableStateOf(false)
         private set
     var dragging: Boolean by mutableStateOf(false)
