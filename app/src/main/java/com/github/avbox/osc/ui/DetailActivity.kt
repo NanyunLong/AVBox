@@ -44,6 +44,12 @@ import kotlinx.coroutines.launch
 private const val SYSBAR_APPEARANCE_REASSERT_DELAY_MS = 400L
 
 class DetailActivity : BaseActivity(), PageHost {
+    companion object {
+        var lastVodInfo: com.github.avbox.osc.bean.VodInfo? = null
+            private set
+        private val webViewPreheated = AtomicBoolean(false)
+    }
+
 
     private val vm: DetailViewModel by lazy {
         ViewModelProvider(this)[DetailViewModel::class.java]
@@ -484,8 +490,5 @@ class DetailActivity : BaseActivity(), PageHost {
         vm.destroyEngine()
         super.onDestroy()
     }
-
-    companion object {
-        private val webViewPreheated = AtomicBoolean(false)
-    }
+    // companion object 已合并
 }
