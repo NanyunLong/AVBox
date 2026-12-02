@@ -56,6 +56,14 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     var sliderThreads by remember(searchConfig.searchThreads) { mutableStateOf(searchConfig.searchThreads) }
     var danmuApiDialog by remember { mutableStateOf(false) }
     var subtitleApiDialog by remember { mutableStateOf(false) }
+    var aiBaseDialog by remember { mutableStateOf(false) }
+    var aiKeyDialog by remember { mutableStateOf(false) }
+    var aiModelDialog by remember { mutableStateOf(false) }
+    var aiEnabled by remember { mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.AI_ENABLED, false)) }
+    var aiJudge by remember { mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.AI_JUDGE_SOURCE, true)) }
+    var aiBase by remember { mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.AI_BASE_URL, "https://api.deepseek.com")) }
+    var aiModel by remember { mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.AI_MODEL, "deepseek-chat")) }
+    var aiHasKey by remember { mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.AI_API_KEY, "").isNotEmpty()) }
     // 必须用 Compose 状态，否则 KV 改了界面不刷新，开关看起来「点不动」
     var pipOnLeave by remember {
         mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false))
@@ -152,6 +160,59 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         leadingIconRes = R.drawable.ic_pref_nav_live_hidden,
                         checked = uiConfig.navLiveHidden,
                         onCheckedChange = { UiSettingsState.navLiveHidden = it },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            SettingsGroup(title = "AI 辅助") {
+                SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsSwitchRow(
+                        title = "启用 AI 辅助",
+                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        subtitle = "OpenAI 兼容接口，如 DeepSeek / 硅基流动 / Ollama",
+                        checked = aiEnabled,
+                        onCheckedChange = { v ->
+                            aiEnabled = v
+                            com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.AI_ENABLED, v)
+                        },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "接口地址",
+                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        valueText = aiBase.ifEmpty { "未设置" },
+                        onClick = { aiBaseDialog = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "API Key",
+                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        valueText = if (aiHasKey) "已设置" else "未设置",
+                        onClick = { aiKeyDialog = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "模型",
+                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        valueText = aiModel.ifEmpty { "未设置" },
+                        onClick = { aiModelDialog = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsSwitchRow(
+                        title = "AI 辅助换源",
+                        leadingIconRes = R.drawable.ic_pref_auto_switch_line,
+                        subtitle = "规则匹配不到时，让 AI 判断哪些源是同一部剧",
+                        checked = aiJudge,
+                        onCheckedChange = { v ->
+                            aiJudge = v
+                            com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.AI_JUDGE_SOURCE, v)
+                        },
                     )
                 }
             }
@@ -265,6 +326,43 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(64.dp))
         }
+    }
+
+    if (aiBaseDialog) {
+        TextEditDialog(
+            title = "AI 接口地址",
+            initialText = aiBase,
+            onDismiss = { aiBaseDialog = false },
+            onConfirm = { text ->
+                aiBase = text.trim()
+                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.AI_BASE_URL, aiBase)
+                aiBaseDialog = false
+            },
+        )
+    }
+    if (aiKeyDialog) {
+        TextEditDialog(
+            title = "AI API Key",
+            initialText = com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.AI_API_KEY, ""),
+            onDismiss = { aiKeyDialog = false },
+            onConfirm = { text ->
+                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.AI_API_KEY, text.trim())
+                aiHasKey = text.trim().isNotEmpty()
+                aiKeyDialog = false
+            },
+        )
+    }
+    if (aiModelDialog) {
+        TextEditDialog(
+            title = "AI 模型名",
+            initialText = aiModel,
+            onDismiss = { aiModelDialog = false },
+            onConfirm = { text ->
+                aiModel = text.trim()
+                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.AI_MODEL, aiModel)
+                aiModelDialog = false
+            },
+        )
     }
 
     if (subtitleApiDialog) {
