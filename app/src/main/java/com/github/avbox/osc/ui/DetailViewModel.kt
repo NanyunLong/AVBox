@@ -799,7 +799,11 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     private fun startSourceSearch() {
         val title = searchTitle.ifEmpty { vodName.trim() }
         if (title.isEmpty()) return
-        if (_sourcesSearching.value && searchTitle == title) return
+        // 同一部剧的搜索只要还在跑，就不要重开——否则 token 变化会把进行中的请求全部取消
+        if (searchJob?.isActive == true && searchTitle == title) {
+            com.github.avbox.osc.util.DiagLog.i("SRC", "skip duplicate start title=$title")
+            return
+        }
         searchTitle = title
         searchToken = SEARCH_SEQ.incrementAndGet()
         val myToken = searchToken
