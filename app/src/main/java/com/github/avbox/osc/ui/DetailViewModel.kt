@@ -959,10 +959,19 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         if (titleBase(myName) != titleBase(candidateName)) return false
         // 类型标记必须一致
         if (editionOf(myName) != editionOf(candidateName)) return false
-        // 季数：双方都有才比较
+        // 季数规则：
+        //   双方都有 -> 必须相同
+        //   只有一方有 -> 仅当那一方是第 1 季时才允许（「第一季」常等同于未标季的正片）
+        //                第 2 季及以上必须明确对上，不能匹配到未标季的条目
         val mySeason = seasonOf(myName)
         val cSeason = seasonOf(candidateName)
-        if (mySeason > 0 && cSeason > 0 && mySeason != cSeason) return false
+        if (mySeason > 0 && cSeason > 0) {
+            if (mySeason != cSeason) return false
+        } else if (mySeason > 0) {
+            if (mySeason != 1) return false
+        } else if (cSeason > 0) {
+            if (cSeason != 1) return false
+        }
         // 年份：双方都有才比较
         val myYear = if (mine.year > 0) mine.year else yearOf(myName)
         val cy = if (candidateYear > 0) candidateYear else yearOf(candidateName)
