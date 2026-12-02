@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,6 +85,10 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
     var attachOpen by remember { mutableStateOf(false) }
     var thinking by remember { mutableIntStateOf(KV.get(KVKeys.AI_THINKING_LEVEL, 1).coerceIn(0, 2)) }
     val ready = remember { AiClient.isReady() }
+
+    val pickFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) pendingImage = uri }
 
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -159,31 +165,21 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surface,
+                        MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ),
+            )
             .padding(contentPadding)
             .imePadding(),
     ) {
-        // 思考等级
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("思考：", style = MaterialTheme.typography.labelMedium)
-            listOf("快速" to 0, "标准" to 1, "深度" to 2).forEach { (label, level) ->
-                FilterChip(
-                    selected = thinking == level,
-                    onClick = {
-                        thinking = level
-                        KV.put(KVKeys.AI_THINKING_LEVEL, level)
-                    },
-                    label = { Text(label) },
-                    modifier = Modifier.padding(end = 6.dp),
-                )
-            }
-        }
-
         LazyColumn(
+            modifier = Modifier.pointerInput(Unit) {
+                detectTapGestures { if (attachOpen) attachOpen = false }
+            },
             state = listState,
             modifier = Modifier
                 .weight(1f)
@@ -202,7 +198,11 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
                             .background(
                                 if (item.fromUser) MaterialTheme.colorScheme.primaryContainer
                                 else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                RoundedCornerShape(16.dp),
+                                RoundedCornerShape(
+                                    topStart = 18.dp, topEnd = 18.dp,
+                                    bottomStart = if (item.fromUser) 18.dp else 6.dp,
+                                    bottomEnd = if (item.fromUser) 6.dp else 18.dp,
+                                ),
                             )
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
@@ -239,23 +239,22 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
             }
         }
 
-        // 附件抽屉：相册 / 拍照
+        // 附件抽屉：点击列表或页面其它区域自动收起
         if (attachOpen) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
             ) {
-                androidx.compose.material3.FilledTonalButton(onClick = { attachOpen = false; pickImage.launch("image/*") }) {
-                    Icon(painterResource(R.drawable.ic_pref_ai), contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text("相册")
-                }
-                androidx.compose.material3.FilledTonalButton(onClick = { attachOpen = false; takePhoto.launch(null) }) {
-                    Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text("拍照")
+                listOf("相册" to { attachOpen = false; pickImage.launch("image/*") },
+                       "拍照" to { attachOpen = false; takePhoto.launch(null) },
+                       "文件" to { attachOpen = false; pickFile.launch("*/*") }).forEach { (label, act) ->
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = act,
+                        shape = RoundedCornerShape(20.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge) }
                 }
             }
         }
@@ -275,11 +274,11 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
                 )
             }
             // 思考等级：三态循环按钮
-            IconButton(onClick = { thinking = (thinking + 1) % 3; KV.put(KVKeys.AI_THINKING_LEVEL, thinking) }) {
+            IconButton(onClick = { thinking = (thinking + 1) % 4; KV.put(KVKeys.AI_THINKING_LEVEL, thinking) }) {
                 Text(
-                    text = when (thinking) { 0 -> "快"; 1 -> "衡"; else -> "深" },
+                    text = when (thinking) { 0 -> "关"; 1 -> "低"; 2 -> "中"; else -> "高" },
                     style = MaterialTheme.typography.labelMedium,
-                    color = when (thinking) { 0 -> MaterialTheme.colorScheme.tertiary; 1 -> MaterialTheme.colorScheme.onSurfaceVariant; else -> MaterialTheme.colorScheme.primary },
+                    color = if (thinking == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
             }
