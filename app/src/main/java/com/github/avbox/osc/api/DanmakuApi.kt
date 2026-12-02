@@ -619,17 +619,27 @@ class DanmakuApi {
         private val P_BARE = Regex("(?<![0-9])([0-9]{1,3})(?![0-9])")
 
         private fun cnNumberToInt(text: String): Int {
-            val map: Map<Char, Int> = mapOf(
-                '一' to 1, '二' to 2, '三' to 3, '四' to 4, '五' to 5,
-                '六' to 6, '七' to 7, '八' to 8, '九' to 9, '十' to 10,
-            )
-            if (text.length == 1) return map[text] ?: -1
-            // 十一 ~ 九十九
-            if (text.length == 2 && text[0] == '十') return 10 + (map[text[1]] ?: 0)
-            if (text.length == 2 && text[1] == '十') return (map[text[0]] ?: 0) * 10
-            if (text.length == 3 && text[1] == '十') {
-                return (map[text[0]] ?: 0) * 10 + (map[text[2]] ?: 0)
+            fun v(c: Char): Int = when (c) {
+                '一' -> 1
+                '二' -> 2
+                '三' -> 3
+                '四' -> 4
+                '五' -> 5
+                '六' -> 6
+                '七' -> 7
+                '八' -> 8
+                '九' -> 9
+                '十' -> 10
+                else -> 0
             }
+            if (text.length == 1) {
+                val n = v(text[0])
+                return if (n > 0) n else -1
+            }
+            // 十一 ~ 九十九
+            if (text.length == 2 && text[0] == '十') return 10 + v(text[1])
+            if (text.length == 2 && text[1] == '十') return v(text[0]) * 10
+            if (text.length == 3 && text[1] == '十') return v(text[0]) * 10 + v(text[2])
             return -1
         }
 
