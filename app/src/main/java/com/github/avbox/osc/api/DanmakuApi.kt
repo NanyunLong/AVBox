@@ -169,9 +169,11 @@ class DanmakuApi {
             val baseUrl = normalizeBaseUrl(apiUrl)
             val searchUrl = baseUrl + "/api/v2/search/episodes?anime=" + encode(Trans.t2s(name ?: ""))
             AppLog.i("echo-danmaku list search: $searchUrl")
+            com.github.avbox.osc.util.DiagLog.i("DANMU", "list search url=$searchUrl")
             val body = requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), searchUrl, TAG), seq, true)
             val list = parseBuiltinSearchList(body, baseUrl)
             AppLog.i("echo-danmaku list result: ${list.size} items, bodyLen=${body.length}")
+            com.github.avbox.osc.util.DiagLog.i("DANMU", "list result=${list.size} bodyLen=${body.length}")
             return list
         }
 
@@ -370,6 +372,7 @@ class DanmakuApi {
             if (custom.isNotEmpty()) return custom
             // 自定义 API 失败或返回空，回退内置接口
             AppLog.i("echo-danmaku fallback to builtin")
+            com.github.avbox.osc.util.DiagLog.i("DANMU", "fallback to builtin")
             return try {
                 searchBuiltinList(BUILTIN_API, name, AtomicInteger().incrementAndGet())
             } catch (t: Throwable) {
