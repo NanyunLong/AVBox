@@ -59,6 +59,8 @@ class DanmakuApi {
 
         private val BUILTIN_CANDIDATES = arrayOf(
             "https://danmaku-api.vercel.app",
+            "https://danmu-api.vercel.app",
+            "https://dapi.konfan.cn",
         )
         private val BUILTIN_TIMEOUT = TimeUnit.SECONDS.toMillis(20)
         private const val BUILTIN_MAX_RETRY = 2
@@ -74,6 +76,9 @@ class DanmakuApi {
 
         @JvmStatic
         fun isUseDefault(): Boolean {
+            // 未配置自定义地址时，自动走内置候选
+            val custom = KV.get(KVKeys.DANMU_API, "")
+            if (TextUtils.isEmpty(custom)) return true
             return KV.get(KVKeys.DANMU_API_USE_DEFAULT, false)
         }
 
