@@ -103,6 +103,58 @@ object AiClient {
         }
     }
 
+    /** 多轮对话：messages 为 (role, content) 序列。 */
+    suspend fun chatWithHistory(
+        messages: List<com.github.avbox.osc.ai.AiAssistant.Message>,
+        system: String? = null,
+        maxTokens: Int = 800,
+    ): String? {
+        val c = config()
+        if (!c.enabled || c.baseUrl.isEmpty() || c.model.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val arr = JSONArray()
+                if (!system.isNullOrBlank()) {
+                    arr.put(JSONObject().apply {
+                        put("role", "system")
+                        put("content", system)
+                    })
+                }
+                messages.forEach { m ->
+                    arr.put(JSONObject().apply {
+                        put("role", m.role)
+                        put("content", m.content)
+                    })
+                }
+                val body = JSONObject().apply {
+                    put("model", c.model)
+                    put("messages", arr)
+                    put("temperature", 0.4)
+                    put("max_tokens", maxTokens)
+                    put("stream", false)
+                }
+                val req = Request.Builder()
+                    .url(endpoint(c.baseUrl))
+                    .apply { if (c.apiKey.isNotEmpty()) header("Authorization", "Bearer ${c.apiKey}") }
+                    .header("Content-Type", "application/json")
+                    .post(body.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                client(c.timeoutSec).newCall(req).execute().use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        AppLog.e("AiClient", "http ${resp.code}: ${text.take(200)}")
+                        return@runCatching null
+                    }
+                    JSONObject(text).optJSONArray("choices")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("message")
+                        ?.optString("content")
+                        ?.trim()
+                }
+            }.onFailure { AppLog.e("AiClient", it) }.getOrNull()
+        }
+    }
+
     /** 要求模型只回一个 JSON 数组，返回解析后的字符串列表。 */
     suspend fun chatList(prompt: String, system: String? = null, maxTokens: Int = 600): List<String> {
         val raw = chat(prompt, system, maxTokens) ?: return emptyList()
