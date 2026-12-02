@@ -53,6 +53,7 @@ class KVKeySpec : KVDecoder.TypeRegistry {
             register(KVKeys.DOH_JSON, "")
             register(KVKeys.LIVE_API_URL, "")
             register(KVKeys.REMOTE_TVBOX, "")
+            register(KVKeys.PIP_ON_LEAVE, false)
             register(KVKeys.DANMU_API, "")
             register(KVKeys.THEME_PALETTE_STYLE, "")
             register(KVKeys.PICTURE_PRESET, "")
