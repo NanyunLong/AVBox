@@ -1,0 +1,132 @@
+package com.github.avbox.osc.ai
+
+import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.KV
+import com.github.avbox.osc.util.KVKeys
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * AI 能力接入：OpenAI 兼容协议（/chat/completions），
+ * 支持 OpenAI、DeepSeek、通义、硅基流动、本地 Ollama 等任意兼容服务。
+ */
+object AiClient {
+
+    data class Config(
+        val enabled: Boolean,
+        val baseUrl: String,
+        val apiKey: String,
+        val model: String,
+        val timeoutSec: Int,
+    )
+
+    fun config(): Config = Config(
+        enabled = KV.get(KVKeys.AI_ENABLED, false),
+        baseUrl = KV.get(KVKeys.AI_BASE_URL, DEFAULT_BASE).trim(),
+        apiKey = KV.get(KVKeys.AI_API_KEY, "").trim(),
+        model = KV.get(KVKeys.AI_MODEL, DEFAULT_MODEL).trim(),
+        timeoutSec = KV.get(KVKeys.AI_TIMEOUT_SEC, 20).coerceIn(5, 120),
+    )
+
+    fun isReady(): Boolean {
+        val c = config()
+        return c.enabled && c.baseUrl.isNotEmpty() && c.model.isNotEmpty()
+    }
+
+    private fun client(timeoutSec: Int): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
+        .readTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
+        .writeTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
+        .build()
+
+    private fun endpoint(base: String): String {
+        val b = base.trimEnd('/')
+        return when {
+            b.endsWith("/chat/completions") -> b
+            b.endsWith("/v1") -> "$b/chat/completions"
+            else -> "$b/v1/chat/completions"
+        }
+    }
+
+    /** 单轮对话，返回纯文本；失败返回 null。 */
+    suspend fun chat(prompt: String, system: String? = null, maxTokens: Int = 800): String? {
+        val c = config()
+        if (!c.enabled) return null
+        if (c.baseUrl.isEmpty() || c.model.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val messages = JSONArray()
+                if (!system.isNullOrBlank()) {
+                    messages.put(JSONObject().apply {
+                        put("role", "system")
+                        put("content", system)
+                    })
+                }
+                messages.put(JSONObject().apply {
+                    put("role", "user")
+                    put("content", prompt)
+                })
+                val body = JSONObject().apply {
+                    put("model", c.model)
+                    put("messages", messages)
+                    put("temperature", 0.3)
+                    put("max_tokens", maxTokens)
+                    put("stream", false)
+                }
+                val req = Request.Builder()
+                    .url(endpoint(c.baseUrl))
+                    .apply { if (c.apiKey.isNotEmpty()) header("Authorization", "Bearer ${c.apiKey}") }
+                    .header("Content-Type", "application/json")
+                    .post(body.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                client(c.timeoutSec).newCall(req).execute().use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        AppLog.e("AiClient", "http ${resp.code}: ${text.take(200)}")
+                        return@runCatching null
+                    }
+                    val obj = JSONObject(text)
+                    obj.optJSONArray("choices")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("message")
+                        ?.optString("content")
+                        ?.trim()
+                }
+            }.onFailure { AppLog.e("AiClient", it) }.getOrNull()
+        }
+    }
+
+    /** 要求模型只回一个 JSON 数组，返回解析后的字符串列表。 */
+    suspend fun chatList(prompt: String, system: String? = null, maxTokens: Int = 600): List<String> {
+        val raw = chat(prompt, system, maxTokens) ?: return emptyList()
+        return parseStringList(raw)
+    }
+
+    fun parseStringList(raw: String): List<String> {
+        val text = raw.trim()
+        // 去掉 ```json 围栏
+        val cleaned = text
+            .removePrefix("```json").removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val start = cleaned.indexOf('[')
+        val end = cleaned.lastIndexOf(']')
+        if (start < 0 || end <= start) return emptyList()
+        return runCatching {
+            val arr = JSONArray(cleaned.substring(start, end + 1))
+            (0 until arr.length()).mapNotNull { i ->
+                arr.opt(i)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    const val DEFAULT_BASE = "https://api.deepseek.com"
+    const val DEFAULT_MODEL = "deepseek-chat"
+}
