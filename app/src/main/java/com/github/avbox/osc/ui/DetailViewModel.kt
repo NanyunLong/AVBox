@@ -882,6 +882,15 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     private fun titleBase(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         return raw.lowercase()
+            // 版本标记（由 editionOf 单独比较，这里先剔除）
+            .replace(Regex("剧场版|电影版|大电影|the\\s*movie|movie"), "")
+            .replace(Regex("真人版|真人剧|电视剧版"), "")
+            .replace(Regex("动画版|动漫版|动画"), "")
+            .replace(Regex("特别篇|番外篇|番外|外传|ova|oad|\\bsp\\b"), "")
+            .replace(Regex("合集|总集篇|回顾篇|合集篇"), "")
+            .replace(Regex("前传|序章|后传|续篇|续集"), "")
+            .replace(Regex("重制版|重置版|新版|remake"), "")
+            .replace(Regex("未删减|完整版|导演剪辑版|加长版|extended|unrated"), "")
             .replace(Regex("第[一二三四五六七八九十0-9]+[季部]"), "")
             .replace(Regex("(?i)\\bS\\d{1,2}\\b"), "")
             .replace(Regex("(?i)\\bseason\\s*\\d+"), "")
@@ -913,13 +922,28 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     private fun yearOf(raw: String?): Int =
         Regex("\\b(19|20)\\d{2}\\b").find(raw.orEmpty())?.value?.toIntOrNull() ?: 0
 
-    /** 作品类型标记：剧场版 / 特别篇 / 外传等，必须单独识别，不能和普通剧合并。 */
+    /**
+     * 作品版本标记。不同标记绝不能互相匹配，否则「仙逆」会串到「仙逆剧场版」。
+     * 返回空串表示正片。
+     */
     private fun editionOf(raw: String?): String {
         val t = raw.orEmpty()
         return when {
-            Regex("剧场版|电影版|the\\s*movie", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "movie"
-            Regex("特别篇|番外|外传|sp\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "special"
-            Regex("合集|总集篇|合集篇").containsMatchIn(t) -> "compilation"
+            // 剧场版 / 电影版 / 大电影
+            Regex("剧场版|电影版|大电影|the\\s*movie|movie", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "movie"
+            // 真人版 / 电视剧版 / 动画版
+            Regex("真人版|真人剧|电视剧版").containsMatchIn(t) -> "live"
+            Regex("动画版|动漫版|动画").containsMatchIn(t) -> "anime"
+            // 特别篇 / OVA / OAD / SP / 番外 / 外传
+            Regex("特别篇|番外篇|番外|外传|ova|oad|\\bsp\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "special"
+            // 合集 / 总集篇 / 回顾篇
+            Regex("合集|总集篇|回顾篇|合集篇").containsMatchIn(t) -> "compilation"
+            // 前传 / 后传 / 续篇 / 第二部
+            Regex("前传|序章|后传|续篇|续集").containsMatchIn(t) -> "sequel"
+            // 重制 / 重置 / 新版
+            Regex("重制版|重置版|新版|remake", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "remake"
+            // 未删减 / 完整版 / 导演剪辑版
+            Regex("未删减|完整版|导演剪辑版|加长版|extended|unrated", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "uncut"
             else -> ""
         }
     }
