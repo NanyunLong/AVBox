@@ -71,7 +71,9 @@ class PlaybackStateMachine {
     }
 
     fun onRenderingStart() {
-        applyUnlessPausedBeforeSeek(PlayState.PLAYING)
+        // 视频已经开始出画面/声音，必须强制进入 PLAYING，清除任何暂停标记
+        pausedBeforeSeek = false
+        _state.value = PlayState.PLAYING
     }
 
     fun onBufferingStart() {
