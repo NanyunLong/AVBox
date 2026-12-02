@@ -77,10 +77,6 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize" />
-        <service
-            android:name=".download.DownloadService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
         <activity
             android:name=".ui.OfflinePlayActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
