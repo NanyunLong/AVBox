@@ -43,6 +43,10 @@ object KVKeys {
     const val LIVE_SHOW_TIME = "live_show_time"
     const val SUBTITLE_TEXT_SIZE = "subtitle_text_size"
     const val SUBTITLE_TIME_DELAY = "subtitle_time_delay"
+    /** 在线字幕搜索接口，留空表示不启用在线搜索。 */
+    const val SUBTITLE_API = "subtitle_api"
+    /** assrt.net 的 API token（充值后填这里）。 */
+    const val SUBTITLE_API_TOKEN = "subtitle_api_token"
     const val SUBTITLE_EXO_SCALE = "subtitle_exo_scale"
     const val SUBTITLE_EXO_POSITION = "subtitle_exo_position"
     const val SOURCES_FOR_SEARCH = "checked_sources_for_search"
