@@ -457,8 +457,20 @@ class DetailActivity : BaseActivity(), PageHost {
         newConfig: Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPip, newConfig)
-        setPlayerTouchBlocked(isInPip)
-        // 同步播放内容到通知栏：标题、集数、播放状态
+        if (isInPip) {
+            // 进入 PiP：屏蔽触摸 + 隐藏控件层，前台按钮不会带进小窗
+            playContainer?.touchBlocked = true
+            playContainer?.uiState()?.pipMode = true
+            playContainer?.uiState()?.updateControlsVisible(false)
+        } else {
+            playContainer?.uiState()?.pipMode = false
+            // 退出 PiP：立刻恢复触摸与手势（进度/亮度/音量），并按全屏状态重算控件
+            playContainer?.touchBlocked = false
+            playContainer?.setPreviewMode(!isFullBox())
+            playContainer?.uiState()?.updateControlsVisible(false)
+            playContainer?.hostResume()
+        }
+        // PiP 期间播放内容同步到通知栏
         val vod = vm.vodInfo
         val title = vod?.name ?: ""
         val episode = vod?.playNote ?: ""
@@ -485,6 +497,8 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     override fun onDestroy() {
+        // 关闭播放页时清掉 PiP/播放通知，避免通知残留
+        runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
         playContainer?.cancelCastWait()
         releasePlayContainer()
         vm.destroyEngine()
