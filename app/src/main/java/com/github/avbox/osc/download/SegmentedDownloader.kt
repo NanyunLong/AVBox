@@ -130,6 +130,12 @@ class SegmentedDownloader(
         cancels.remove(key)
     }
 
+    fun updateExternalProgress(key: String, total: Long, done: Long, speed: Long) {
+        mutate(key) {
+            it.copy(totalBytes = total, doneBytes = done, speedBps = speed)
+        }
+    }
+
     fun updateExternalProgress(key: String, done: Long) {
         mutate(key) { it.copy(doneBytes = done) }
     }
