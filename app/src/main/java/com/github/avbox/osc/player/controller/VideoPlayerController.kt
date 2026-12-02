@@ -348,6 +348,10 @@ class VideoPlayerController(
 
     override fun setPlayState(playState: PlayState) {
         state.updatePlayState(playState)
+        // 一旦进入 PREPARED/PLAYING 就认为已出画面，转圈立即消失
+        if (playState == PlayState.PREPARED || playState == PlayState.PLAYING) {
+            state.markRenderedFrame()
+        }
         if (playState != PlayState.IDLE && playState != PlayState.ERROR &&
             playState != PlayState.PREPARING
         ) {
