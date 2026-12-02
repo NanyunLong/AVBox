@@ -266,7 +266,10 @@ object OfflineStore {
         d.markExternalRunning(source.key)
         // 入队时先探测真实大小，避免全程只显示几百 KB
         runCatching {
-            val len = com.github.avbox.osc.download.HttpFetch.contentLength(source.url, source.headers)
+            val headLen = com.github.avbox.osc.download.HttpFetch.contentLength(source.url, source.headers)
+            // HEAD 常被 CDN 拒绝返回 -1，再用 GET 探测兜底
+            val len = if (headLen > 0) headLen else
+                com.github.avbox.osc.download.HttpFetch.contentLengthByGet(source.url, source.headers)
             if (len > 0) d.setExternalTotalPreserveDone(source.key, len)
         }
         // 优先用 aria2 多连接下载直链
@@ -291,7 +294,10 @@ object OfflineStore {
                     val totalBytes = st.optString("totalLength", "0").toLongOrNull() ?: 0L
                     val speed = st.optString("downloadSpeed", "0").toLongOrNull() ?: 0L
                     // total > 0 才回填，避免把 total 写成 0 导致显示几百 KB
+                    // 用 max 修正，防止小分片返回的异常 total 把总量打回几百 KB
                     if (totalBytes > 0) {
+                        val cur = d.taskOf(source.key)?.totalBytes ?: 0
+                        if (totalBytes > cur) d.setExternalTotalPreserveDone(source.key, totalBytes)
                         d.updateExternalProgress(source.key, totalBytes, doneBytes, speed)
                     } else if (doneBytes > 0) {
                         d.updateExternalProgress(source.key, doneBytes)
