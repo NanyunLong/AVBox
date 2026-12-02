@@ -89,7 +89,7 @@ object AiClient {
                 client(c.timeoutSec).newCall(req).execute().use { resp ->
                     val text = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
-                        AppLog.e("AiClient", "http ${resp.code}: ${text.take(200)}")
+                        AppLog.e("AiClient", "http ${resp.code}: ${text.take(200)}", null)
                         return@runCatching null
                     }
                     val obj = JSONObject(text)
@@ -142,7 +142,7 @@ object AiClient {
                 client(c.timeoutSec).newCall(req).execute().use { resp ->
                     val text = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
-                        AppLog.e("AiClient", "http ${resp.code}: ${text.take(200)}")
+                        AppLog.e("AiClient", "http ${resp.code}: ${text.take(200)}", null)
                         return@runCatching null
                     }
                     JSONObject(text).optJSONArray("choices")
