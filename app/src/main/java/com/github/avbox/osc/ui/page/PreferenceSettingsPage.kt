@@ -55,6 +55,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     var sliderBuffer by remember(playbackConfig.bufferTimes) { mutableStateOf(playbackConfig.bufferTimes) }
     var sliderThreads by remember(searchConfig.searchThreads) { mutableStateOf(searchConfig.searchThreads) }
     var danmuApiDialog by remember { mutableStateOf(false) }
+    var subtitleApiDialog by remember { mutableStateOf(false) }
 
     val listState = rememberScrollState()
     AppTopBarScaffold(
@@ -200,6 +201,16 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "在线字幕 API",
+                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        valueText = if (com.github.avbox.osc.util.KV
+                                .get(com.github.avbox.osc.util.KVKeys.SUBTITLE_API, "").isEmpty()
+                        ) "未设置" else "已设置",
+                        onClick = { subtitleApiDialog = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSliderRow(
                         title = stringResource(R.string.settings_long_press_speed),
                         leadingIconRes = R.drawable.ic_pref_long_press_speed,
@@ -251,6 +262,21 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(64.dp))
         }
+    }
+
+    if (subtitleApiDialog) {
+        TextEditDialog(
+            title = "在线字幕 API",
+            initialText = com.github.avbox.osc.util.KV
+                .get(com.github.avbox.osc.util.KVKeys.SUBTITLE_API, ""),
+            onDismiss = { subtitleApiDialog = false },
+            onConfirm = { text ->
+                com.github.avbox.osc.util.KV.put(
+                    com.github.avbox.osc.util.KVKeys.SUBTITLE_API, text.trim(),
+                )
+                subtitleApiDialog = false
+            },
+        )
     }
 
     if (danmuApiDialog) {
