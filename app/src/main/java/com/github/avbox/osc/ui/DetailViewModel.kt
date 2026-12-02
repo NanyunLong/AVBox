@@ -869,6 +869,10 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         pendingSearchDone.remove(info.sourceKey)?.complete(Unit)
         val videos = info.movie?.videoList.orEmpty()
         val target = normalizeTitle(searchTitle)
+        if (videos.isNotEmpty()) {
+            val names = videos.take(6).joinToString("|") { it.name.orEmpty() + "#" + it.year }
+            com.github.avbox.osc.util.DiagLog.i("SRC", "src=${info.sourceKey} n=${videos.size} names=$names target=$target")
+        }
         val fresh = videos.filter {
             !it.id.isNullOrEmpty()
                     && isSameTitle(it.name, it.year, target)
