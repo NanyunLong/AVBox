@@ -361,12 +361,20 @@ class DanmakuApi {
 
         /** 手动搜索失败时回退到内置接口再试一次。 */
         suspend fun searchListWithFallback(name: String?, episode: String?): List<DanmuSearchResult> {
-            return try {
+            val custom = try {
                 searchList(name, episode)
             } catch (t: Throwable) {
                 AppLog.e("DanmakuApi", t)
-                // 自定义 API 失败，回退内置
+                emptyList()
+            }
+            if (custom.isNotEmpty()) return custom
+            // 自定义 API 失败或返回空，回退内置接口
+            AppLog.i("echo-danmaku fallback to builtin")
+            return try {
                 searchBuiltinList(BUILTIN_API, name, AtomicInteger().incrementAndGet())
+            } catch (t: Throwable) {
+                AppLog.e("DanmakuApi builtin", t)
+                emptyList()
             }
         }
 
