@@ -36,7 +36,19 @@ class MainActivity : BaseActivity() {
         super.onResume()
         applyStatusBarAppearance()
         intent?.getStringExtra("target")?.let { target ->
-            com.github.avbox.osc.ui.page.MainNavRequest.navigate(target)
+            if (target == "play") {
+                // 画中画通知点击：直接进播放页
+                val vod = com.github.avbox.osc.ui.DetailActivity.lastVodInfo
+                if (vod != null) {
+                    val intent = android.content.Intent(this, com.github.avbox.osc.ui.DetailActivity::class.java)
+                    intent.putExtra("id", vod.id)
+                    intent.putExtra("sourceKey", vod.sourceKey)
+                    intent.putExtra("title", vod.name)
+                    startActivity(intent)
+                }
+            } else {
+                com.github.avbox.osc.ui.page.MainNavRequest.navigate(target)
+            }
             intent?.removeExtra("target")
         }
         PlaybackService.prewarm(this, PREWARM_ON_RESUME_DELAY_MS)
