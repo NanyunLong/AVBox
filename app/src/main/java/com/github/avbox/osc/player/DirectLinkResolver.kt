@@ -77,6 +77,11 @@ object DirectLinkResolver {
             AppLog.i("DirectLinkResolver source msg: $msg")
             return null
         }
+        // parse=1 表示返回的是需要再解析的页面，不是真实媒体地址
+        if (json.optString("parse", "0") == "1") {
+            AppLog.i("DirectLinkResolver: source returned parse page, not direct link")
+            return null
+        }
         val playUrl = json.optString("playUrl", "")
         val raw = json.opt("url")
         var url = when (raw) {
