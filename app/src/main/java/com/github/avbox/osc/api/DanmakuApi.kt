@@ -55,14 +55,15 @@ class DanmakuApi {
 
         private val TAG = DanmakuApi::class.java.simpleName
         // 旧内置接口 logvardanmu.konfan.cn 已失效；这里按顺序尝试多个同规范节点
-        private const val BUILTIN_API = "https://danmaku-api.vercel.app"
+        // 优先自建 EdgeOne 节点，失败自动回退到公共节点
+        private const val BUILTIN_API = "https://taobox.edgeone.cool/87654321"
 
         private val BUILTIN_CANDIDATES = arrayOf(
+            "https://taobox.edgeone.cool/87654321",
             "https://danmaku-api.vercel.app",
-            "https://danmu-api.vercel.app",
-            "https://dapi.konfan.cn",
         )
         private val BUILTIN_TIMEOUT = TimeUnit.SECONDS.toMillis(20)
+        private val BUILTIN_LIST_TIMEOUT = TimeUnit.SECONDS.toMillis(35)
         private const val BUILTIN_MAX_RETRY = 2
         private const val EPISODE_QUERY_NUMBER = 0
         private const val EPISODE_QUERY_EMPTY = 1
@@ -176,17 +177,27 @@ class DanmakuApi {
 
         private suspend fun searchBuiltinList(apiUrl: String, name: String?, seq: Int): List<DanmuSearchResult> {
             val bases = if (apiUrl == BUILTIN_API || apiUrl.isBlank()) BUILTIN_CANDIDATES else arrayOf(apiUrl)
+            val simpleName = Trans.t2s(name ?: "") ?: ""
             for (base in bases) {
-                try {
-                    val baseUrl = normalizeBaseUrl(base)
-                    val searchUrl = baseUrl + "/api/v2/search/episodes?anime=" + encode(Trans.t2s(name ?: ""))
-                    com.github.avbox.osc.util.DiagLog.i("DANMU", "list search url=$searchUrl")
-                    val body = requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), searchUrl, TAG), seq, true)
-                    val list = parseBuiltinSearchList(body, baseUrl)
-                    com.github.avbox.osc.util.DiagLog.i("DANMU", "list ok base=$base count=${list.size} len=${body.length}")
-                    if (list.isNotEmpty()) return list
-                } catch (t: Throwable) {
-                    com.github.avbox.osc.util.DiagLog.e("DANMU", "list fail base=$base", t)
+                val baseUrl = normalizeBaseUrl(base)
+                // 服务冷启动可能 10s+，手动搜索给足重试，别一次就放弃
+                repeat(BUILTIN_MAX_RETRY) { attempt ->
+                    try {
+                        val searchUrl = baseUrl + "/api/v2/search/episodes?anime=" + encode(simpleName)
+                        com.github.avbox.osc.util.DiagLog.i("DANMU", "list try=$attempt url=$searchUrl")
+                        val body = requestText(
+                            OkHttp.newCall(OkHttp.client(BUILTIN_LIST_TIMEOUT), searchUrl, TAG),
+                            seq,
+                            true,
+                        )
+                        val list = parseBuiltinSearchList(body, baseUrl)
+                        com.github.avbox.osc.util.DiagLog.i("DANMU", "list ok base=$base count=${list.size} len=${body.length}")
+                        if (list.isNotEmpty()) return list
+                        return@repeat
+                    } catch (t: Throwable) {
+                        com.github.avbox.osc.util.DiagLog.e("DANMU", "list fail base=$base try=$attempt", t)
+                        if (attempt + 1 < BUILTIN_MAX_RETRY) kotlinx.coroutines.delay(1200)
+                    }
                 }
             }
             return emptyList()
