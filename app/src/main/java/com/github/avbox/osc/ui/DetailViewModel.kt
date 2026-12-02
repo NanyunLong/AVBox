@@ -869,11 +869,53 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         }.filter { candidateKeys.add(candidateKey(it)) }
 
         com.github.avbox.osc.util.DiagLog.i("SRC", "hit ${info.sourceKey} total=${videos.size} fresh=${fresh.size}")
+
+        // 规则一条都没命中时，交给 AI 再判断一次（AI 不可用则跳过）
+        if (fresh.isEmpty() && com.github.avbox.osc.ai.AiClient.isReady() &&
+            com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.AI_JUDGE_SOURCE, true)
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { aiJudgeAndAdd(info, videos) }
+                    .onFailure { AppLog.e("DetailViewModel", it) }
+            }
+            return
+        }
         if (fresh.isNotEmpty()) {
             synchronized(fallbackCandidates) { fallbackCandidates.addAll(fresh) }
             publishSourceChips()
             if (fallbackActive && fallbackAutoSwitch && !fallbackLoadingCandidate) loadNextFallbackCandidate()
         }
+    }
+
+    /** 规则没命中时用 AI 判断，命中的直接加进换源列表。 */
+    private suspend fun aiJudgeAndAdd(info: AbsXml, videos: List<Movie.Video>) {
+        val mine = vodInfo ?: return
+        val target = buildString {
+            append(mine.name.orEmpty())
+            if (mine.year > 0) append(" (").append(mine.year).append(')')
+            val s = seasonOf(mine.name)
+            if (s > 0) append(" 第").append(s).append("季")
+            val e = editionOf(mine.name)
+            if (e.isNotEmpty()) append(" [").append(e).append(']')
+        }
+        val pool = videos.filter { v ->
+            !v.id.isNullOrEmpty() && v.sourceKey != sourceKey &&
+                !usedSourceKeys.contains(v.sourceKey) && !candidateKeys.contains(candidateKey(v))
+        }.take(12)
+        if (pool.isEmpty()) return
+        val lines = pool.mapIndexed { i, v ->
+            com.github.avbox.osc.ai.AiSourceJudge.describe(
+                i, v.name, v.year, seasonOf(v.name), editionOf(v.name),
+            )
+        }
+        val matched = com.github.avbox.osc.ai.AiSourceJudge.match(target, lines) ?: return
+        com.github.avbox.osc.util.DiagLog.i("SRC", "ai matched ${matched.size}/${pool.size} for ${info.sourceKey}")
+        if (matched.isEmpty()) return
+        val picked = matched.mapNotNull { pool.getOrNull(it) }
+            .filter { candidateKeys.add(candidateKey(it)) }
+        if (picked.isEmpty()) return
+        synchronized(fallbackCandidates) { fallbackCandidates.addAll(picked) }
+        withContext(Dispatchers.Main) { publishSourceChips() }
     }
 
     private fun currentTokenStr(): String = "detail_$searchToken"
