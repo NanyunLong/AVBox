@@ -861,20 +861,11 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         if (videos.isEmpty()) return
         if (info.searchToken != currentTokenStr()) return
 
-        val target = normalizeTitle(searchTitle)
-        val targetYear = vodInfo?.year ?: 0
         val fresh = videos.filter { v ->
             if (v.id.isNullOrEmpty()) return@filter false
             if (v.sourceKey == sourceKey) return@filter false
             if (usedSourceKeys.contains(v.sourceKey)) return@filter false
-            val c = normalizeTitle(v.name)
-            if (c.isEmpty() || target.isEmpty()) return@filter false
-            // 必须完全同名（已去掉季数/年份/画质/副标题），不做包含匹配
-            if (c != target) return@filter false
-            // 双方都有年份时，年份必须一致
-            val vy = v.year
-            if (targetYear > 0 && vy > 0 && vy != targetYear) return@filter false
-            true
+            isSameTitle(v.name, v.year, searchTitle)
         }.filter { candidateKeys.add(candidateKey(it)) }
 
         com.github.avbox.osc.util.DiagLog.i("SRC", "hit ${info.sourceKey} total=${videos.size} fresh=${fresh.size}")
@@ -887,38 +878,72 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
 
     private fun currentTokenStr(): String = "detail_$searchToken"
 
-    /** 去掉季数、年份、标点、空格，便于跨源比对同一部剧。 */
-    private fun normalizeTitle(raw: String?): String {
+    /** 剧名主体：去掉季数、年份、画质、语言、括号内容、标点，只留纯剧名。 */
+    private fun titleBase(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         return raw.lowercase()
-            // 季数/部数
-            .replace(Regex("第[一二三四五六七八九十0-9]+[季部篇]"), "")
+            .replace(Regex("第[一二三四五六七八九十0-9]+[季部]"), "")
             .replace(Regex("(?i)\\bS\\d{1,2}\\b"), "")
             .replace(Regex("(?i)\\bseason\\s*\\d+"), "")
-            // 括号内容（年份、画质、语言、副标题）
             .replace(Regex("[（(\\[【].*?[)）\\]】]"), "")
-            // 年份
             .replace(Regex("\\b(19|20)\\d{2}\\b"), "")
-            // 画质/编码/来源标签
             .replace(Regex("(?i)\\b(1080|720|2160|480|4k|8k|hdr|hd|fhd|uhd)\\b"), "")
             .replace(Regex("(?i)\\b(bluray|web-?dl|webrip|hdtv|remux|x264|x265|h264|h265|hevc|avc)\\b"), "")
-            .replace(Regex("(?i)\\b(国语|粤语|日语|英语|中字|双字|简中|繁中|中英)\\b"), "")
-            // 剧场版/特别篇等不同作品的标记保留，避免误并
-            // 标点与空白
+            .replace(Regex("(?i)(国语|粤语|日语|英语|中字|双字|简中|繁中|中英)"), "")
             .replace(Regex("[\\s\\p{Punct}·・—－_:：,，。.、!！?？]"), "")
             .trim()
     }
 
+    /** 季数：0 表示未标注。 */
+    private fun seasonOf(raw: String?): Int {
+        if (raw.isNullOrBlank()) return 0
+        Regex("第([一二三四五六七八九十0-9]+)季").find(raw)?.let { m ->
+            val v = m.groupValues.getOrNull(1).orEmpty()
+            v.toIntOrNull()?.let { return it }
+            val cn = mapOf('一' to 1, '二' to 2, '三' to 3, '四' to 4, '五' to 5,
+                '六' to 6, '七' to 7, '八' to 8, '九' to 9, '十' to 10)
+            if (v.length == 1) cn[v[0]]?.let { return it }
+        }
+        Regex("(?i)\\bS(\\d{1,2})\\b").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+        Regex("(?i)\\bseason\\s*(\\d{1,2})").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+        return 0
+    }
+
+    /** 年份：0 表示未标注。 */
+    private fun yearOf(raw: String?): Int =
+        Regex("\\b(19|20)\\d{2}\\b").find(raw.orEmpty())?.value?.toIntOrNull() ?: 0
+
+    /** 作品类型标记：剧场版 / 特别篇 / 外传等，必须单独识别，不能和普通剧合并。 */
+    private fun editionOf(raw: String?): String {
+        val t = raw.orEmpty()
+        return when {
+            Regex("剧场版|电影版|the\\s*movie", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "movie"
+            Regex("特别篇|番外|外传|sp\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "special"
+            Regex("合集|总集篇|合集篇").containsMatchIn(t) -> "compilation"
+            else -> ""
+        }
+    }
+
     /**
-     * 严格同名：归一化后必须完全相等，绝不做包含匹配，避免换源换出别的剧。
-     * 年份双方都有值时也要求一致，防止同名不同年。
+     * 判断候选是否与当前影片是同一部。
+     * 规则：剧名必须相同；季数双方都有时必须相同；年份双方都有时必须相同；
+     * 剧场版/特别篇/合集等类型标记必须一致。
      */
-    private fun isSameTitle(candidate: String?, candidateYear: Int, target: String): Boolean {
-        val c = normalizeTitle(candidate)
-        if (c.isEmpty() || target.isEmpty()) return false
-        if (c != target) return false
-        val mine = vodInfo?.year ?: 0
-        return mine <= 0 || candidateYear <= 0 || candidateYear == mine
+    private fun isSameTitle(candidateName: String?, candidateYear: Int, target: String): Boolean {
+        val mine = vodInfo ?: return false
+        val myName = mine.name.orEmpty()
+        if (titleBase(myName) != titleBase(candidateName)) return false
+        // 类型标记必须一致
+        if (editionOf(myName) != editionOf(candidateName)) return false
+        // 季数：双方都有才比较
+        val mySeason = seasonOf(myName)
+        val cSeason = seasonOf(candidateName)
+        if (mySeason > 0 && cSeason > 0 && mySeason != cSeason) return false
+        // 年份：双方都有才比较
+        val myYear = if (mine.year > 0) mine.year else yearOf(myName)
+        val cy = if (candidateYear > 0) candidateYear else yearOf(candidateName)
+        if (myYear > 0 && cy > 0 && myYear != cy) return false
+        return true
     }
 
     private fun publishSourceChips() {
