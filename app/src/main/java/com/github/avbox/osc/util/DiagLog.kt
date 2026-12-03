@@ -32,6 +32,7 @@ object DiagLog {
         write("D", tag, msg)
     }
 
+    @JvmStatic
     fun i(tag: String, msg: String) {
         write("I", tag, msg)
     }
