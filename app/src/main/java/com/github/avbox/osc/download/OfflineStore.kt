@@ -298,7 +298,6 @@ object OfflineStore {
             d.run(source.key)
         }
     }
-    }
 
     private suspend fun downloadHls(d: SegmentedDownloader, task: DownloadTask, hls: HlsDownloader) {
         val dir = d.taskDir(task.key)
