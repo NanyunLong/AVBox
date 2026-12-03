@@ -399,8 +399,14 @@ object HttpClients {
         builder.writeTimeout(60, TimeUnit.SECONDS)
         builder.connectTimeout(20, TimeUnit.SECONDS)
         builder.retryOnConnectionFailure(true)
+        // 独立连接池：缓存下载多线程分片会占满连接，若与播放器共用连接池会让播放取流抢不到连接、
+        // 首帧/加载变慢。给下载单独一池，与播放彻底隔离。
+        builder.connectionPool(okhttp3.ConnectionPool(32, 5, java.util.concurrent.TimeUnit.MINUTES))
         val client = builder.build()
-        client.dispatcher.maxRequestsPerHost = 16
+        val dispatcher = okhttp3.Dispatcher()
+        dispatcher.maxRequests = 64
+        dispatcher.maxRequestsPerHost = 16
+        client.dispatcher = dispatcher
         downloadClientInternal = client
         return client
     }
