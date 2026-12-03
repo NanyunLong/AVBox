@@ -39,7 +39,7 @@ data class DownloadTask(
  */
 class SegmentedDownloader(
     private val rootDir: File,
-    private val threadCount: Int = 4,
+    private val threadCount: Int = 8,
 ) {
 
     private val tasks = ConcurrentHashMap<String, DownloadTask>()
@@ -245,6 +245,86 @@ class SegmentedDownloader(
         } catch (t: Throwable) {
             AppLog.e("FmDownload", t)
             com.github.avbox.osc.util.DiagLog.e("CACHE", "fm direct error ${task.episodeName}", t)
+            // 限并发的 CDN 会掐多连接（StreamReset/CANCEL/连接重置）：并发失败时
+            // 降为 2 线程重试一次，还不行再降 1（单线程），保证"能下完"而不是整单失败。
+            val retryable = !cancel.get() && !stop.get() && t.message?.let {
+                it.contains("reset") || it.contains("Reset") || it.contains("timeout") ||
+                    it.contains("connect") || it.contains("Connection") || it.contains("unexpected")
+            } == true
+            if (retryable && threadCount > 2) {
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry lower concurrency ${task.episodeName} threads=2")
+                stop.set(false); cancel.set(false)
+                downloadWithThreads(key, task, stop, cancel, 2)
+                return
+            }
+            if (retryable && threadCount <= 2) {
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry single ${task.episodeName} threads=1")
+                stop.set(false); cancel.set(false)
+                downloadWithThreads(key, task, stop, cancel, 1)
+                return
+            }
+            if (cancel.get()) {
+                mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
+            } else if (stop.get()) {
+                mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+            } else {
+                mutate(key) { it.copy(state = TaskState.FAILED, error = t.message ?: t.javaClass.simpleName) }
+            }
+        }
+    }
+
+    /** 指定线程数执行一次 FmDownload（供并发被掐后降级重试）。 */
+    private suspend fun downloadWithThreads(
+        key: String,
+        task: DownloadTask,
+        stop: AtomicBoolean,
+        cancel: AtomicBoolean,
+        threads: Int,
+    ) {
+        val dir = taskDir(key)
+        dir.mkdirs()
+        val target = File(dir, task.fileName)
+        val signal = android.os.CancellationSignal()
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val watcher = Thread {
+            while (!done.get() && !stop.get() && !cancel.get()) {
+                try { Thread.sleep(200) } catch (_: InterruptedException) { break }
+            }
+            if (stop.get() || cancel.get()) signal.cancel()
+        }
+        watcher.isDaemon = true
+        watcher.start()
+        try {
+            val dl = FmDownload(task.url, target)
+            dl.threads(threads)
+            dl.headers(task.headers)
+            val ok: File? = withContext(Dispatchers.IO) {
+                dl.get(signal, object : FmDownload.ProgressListener {
+                    override fun onProgress(total: Long, bytes: Long, percent: Float) {
+                        mutate(key) {
+                            it.copy(
+                                totalBytes = if (total > 0) total else it.totalBytes,
+                                doneBytes = bytes,
+                                speedBps = dl.getSpeed(),
+                            )
+                        }
+                    }
+                })
+            }
+            done.set(true)
+            if (cancel.get()) {
+                mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
+            } else if (stop.get()) {
+                mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+            } else if (ok != null && ok.exists()) {
+                mutate(key) { it.copy(state = TaskState.DONE, doneBytes = ok.length(), totalBytes = ok.length(), speedBps = 0) }
+                File(dir, COMPLETE_FLAG).writeText(task.url)
+            } else {
+                mutate(key) { it.copy(state = TaskState.FAILED, error = "download produced no file") }
+            }
+        } catch (t: Throwable) {
+            AppLog.e("FmDownload", t)
+            com.github.avbox.osc.util.DiagLog.e("CACHE", "fm retry error ${task.episodeName} threads=$threads", t)
             if (cancel.get()) {
                 mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
             } else if (stop.get()) {
