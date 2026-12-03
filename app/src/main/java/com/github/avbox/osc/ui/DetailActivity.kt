@@ -509,6 +509,8 @@ class DetailActivity : BaseActivity(), PageHost {
             // 此时 Activity 还没到 RESUMED 状态。如果在这里判断 lifecycle 状态会误判为「叉掉」，
             // 导致停引擎+finish，表现为：黑屏、无法返回、手势失效、再次进播放页也黑屏。
             // 叉掉窗口的判定改到 onStop：关窗时 Activity 不可见触发 onStop，扩大时不触发 onStop。
+            // 标记本轮 resume 来自 PiP 扩大：hostResume 跳过渲染视图重建，避免闪屏/换源重连。
+            playContainer?.resumeFromPip = true
 
             // 恢复触摸/手势/竖横切换
             playContainer?.touchBlocked = false
@@ -551,33 +553,31 @@ class DetailActivity : BaseActivity(), PageHost {
         // - 叉掉：系统直接 onStop，不回调 onPictureInPictureModeChanged(false)，pipMode 仍为 true
         // - 扩大：先回调 onPictureInPictureModeChanged(false) 把 pipMode 置 false，再 onResume，
         //         Activity 保持可见不触发 onStop，因此这里不会误停
-        // （不能在这里判断 lifecycle 状态：扩大回前台时 onResume 还没触发，
-        //  Activity 暂时不是 RESUMED，会误判成叉掉导致黑屏+手势失效）
-        // 叉掉画中画：系统会结束本 Activity（isFinishing=true），停掉播放器，避免后台出声+坏状态残留
-        // （残留会导致之后从历史/详情进播放页黑屏）。
-        // 扩大回前台：Activity 不结束（isFinishing=false），不在此停，避免误停导致闪屏/重连/黑屏。
-        if (isFinishing && playContainer?.uiState()?.pipMode == true) {
+        // 叉掉画中画：无条件停掉引擎（releaseEngineNow 直接 release 真正的播放器内核，
+        // 不经过 stopForExitFullscreen 的 hasClaimedPlayback() 挡板——叉掉时 claim 状态不可靠，
+        // 曾导致引擎从没释放、声音继续后台播放）。
+        if (playContainer?.uiState()?.pipMode == true) {
             AppLog.i("echo-pip closed via onStop: stop playback")
-            runCatching {
-                playContainer?.stopForExitFullscreen()
-                com.github.avbox.osc.player.PlaybackService.releaseEngineNow()
-            }
-            runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
+            stopPlaybackForPipClosed()
             finish()
         }
         super.onStop()
     }
 
+    /** 叉掉画中画：无条件释放引擎 + 清通知。幂等，扩大回前台不会走到这（pipMode 已置 false）。 */
+    private fun stopPlaybackForPipClosed() {
+        runCatching { com.github.avbox.osc.player.PlaybackService.releaseEngineNow() }
+        runCatching { playContainer?.stopForExitFullscreen() }
+        runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
+    }
+
     override fun onDestroy() {
         // 叉掉画中画兜底：正常扩大回前台不会销毁 Activity（onPictureInPictureModeChanged(false)
         // 已把 pipMode 置 false），只有叉掉 PiP 才会带着 pipMode=true 走到 onDestroy。
-        // onStop 靠 isFinishing 判定叉掉，但部分机型/路径上 isFinishing 不为 true，
-        // 导致 stopForExitFullscreen 没执行、声音继续后台播放。这里在最终销毁时兜底：
-        // 引擎仍在播就无条件停掉并释放，releaseEngineNow 幂等，不会误伤已停止的场景。
+        // 无条件 releaseEngineNow() 直接释放真正的播放器内核，杜绝后台出声。
         if (playContainer?.uiState()?.pipMode == true) {
             AppLog.i("echo-pip closed via onDestroy: stop playback")
-            runCatching { playContainer?.stopForExitFullscreen() }
-            runCatching { com.github.avbox.osc.player.PlaybackService.releaseEngineNow() }
+            stopPlaybackForPipClosed()
         }
         // 关闭播放页时清掉 PiP/播放通知，避免通知残留
         runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }

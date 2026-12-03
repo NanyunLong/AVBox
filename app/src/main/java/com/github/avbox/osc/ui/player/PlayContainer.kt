@@ -149,6 +149,10 @@ class PlayContainer(activity: Activity) : FrameLayout(activity), CustomAdapt, Pl
         if (Looper.myLooper() == Looper.getMainLooper()) deliver.run() else post(deliver)
     }
 
+    /** 本轮 resume 是否来自画中画扩大回前台。PiP 扩大只是 surface 改尺寸，不重建渲染视图。 */
+    @Volatile
+    var resumeFromPip: Boolean = false
+
     override fun hostResume() {
         previewExiting = false
         val resumeFromLifecycle = playerController != null && playerController.getUiState().lifecyclePaused
@@ -159,12 +163,17 @@ class PlayContainer(activity: Activity) : FrameLayout(activity), CustomAdapt, Pl
                 + " playing=" + (kernelView?.isPlaying ?: false)
                 + " lifecyclePaused=" + resumeFromLifecycle
                 + " suspended=" + hostSuspended
-                + " handedOver=" + handedOver,
+                + " handedOver=" + handedOver
+                + " fromPip=" + resumeFromPip,
         )
         val resumedFromBackground = hostSuspended && !handedOver
+        val fromPip = resumeFromPip
+        resumeFromPip = false
         hostSuspended = false
         reattachIfOwnedByOther()
-        if (resumedFromBackground) rebuildRenderViewAfterBackground()
+        // 画中画扩大回前台：surface 一直attached，只是尺寸变化，重建渲染视图会导致
+        // surface 销毁重建 → 闪屏，内核检测到 surface 变化还会换源重连。跳过重建。
+        if (resumedFromBackground && !fromPip) rebuildRenderViewAfterBackground()
         engine?.consumeServiceLostKeep(ownsEngineContent())
         val view = kernelView
         if (view != null && resumeFromLifecycle) {

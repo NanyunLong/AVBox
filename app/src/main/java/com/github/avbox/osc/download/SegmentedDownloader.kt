@@ -198,12 +198,12 @@ class SegmentedDownloader(
         var lastPublishTs = 0L
         try {
             val initial = tasks[key] ?: return
-            // total 未知时先探测一次：拿不到 total 就只能单段（fetchWhole）退化单线程，
-            // 拿到才能多线程分片提速。total 已知（HLS 估算/恢复）则跳过探测直接用。
-            var effectiveTotal = if (initial.totalBytes > 0) initial.totalBytes else -1L
+            // total 未知就不再探测（探测慢且常失败）：直接走固定块多线程，只记下载量不显示百分比。
+            // total 已知才按线程平分（支持续传 + 百分比）。
+            val effectiveTotal = if (initial.totalBytes > 0) initial.totalBytes else -1L
             if (effectiveTotal <= 0) {
-                val (probed, _) = probeServer(task)
-                if (probed > 0) effectiveTotal = probed
+                downloadUnknownTotal(key, task, dataFile, stateFile, stop, cancel)
+                return
             }
             val segments = planSegments(effectiveTotal)
             val segCount = segments.size
@@ -308,6 +308,124 @@ class SegmentedDownloader(
                 }
             }
         }.getOrDefault(Pair(-1L, false))
+    }
+
+    /**
+     * total 未知的下载路径：固定块（8MB）+ 多线程动态认领，不依赖总大小。
+     * 每个线程循环认领下一个未下载块、Range 下载、追加到 data.part 并记进度。
+     * 只记「已下载字节」，不显示百分比（没有可信 total）。速度靠多线程块并发保证。
+     */
+    private suspend fun downloadUnknownTotal(
+        key: String,
+        task: DownloadTask,
+        dataFile: File,
+        stateFile: File,
+        stop: AtomicBoolean,
+        cancel: AtomicBoolean,
+    ) {
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "downloadUnknownTotal ${task.episodeName} blocks=${UNKNOWN_BLOCK_SIZE / 1024}KB threads=$threadCount url=${task.url.take(70)}")
+        mutate(key) { it.copy(totalBytes = -1L, doneBytes = 0L) }
+        val lock = Any()
+        val nextBlock = java.util.concurrent.atomic.AtomicLong(0L)
+        var done = loadUnknownProgress(stateFile)
+        // 块边界固定（8MB），进度文件只记已下载总字节 done；恢复时用 done/blockBytes 推出已完整块数
+        val blockBytes = UNKNOWN_BLOCK_SIZE
+        val initialBlocks = if (blockBytes > 0) done / blockBytes else 0L
+        nextBlock.set(initialBlocks)
+        var lastPublish = done
+        var lastPublishTs = 0L
+        mutate(key) { it.copy(doneBytes = done) }
+
+        val threads = (0 until threadCount.coerceAtLeast(1)).map {
+            Thread {
+                runCatching {
+                    val raf = RandomAccessFile(dataFile, "rw")
+                    try {
+                        while (!stop.get() && !cancel.get()) {
+                            val idx = nextBlock.getAndIncrement()
+                            val from = idx * blockBytes
+                            var blockDone = 0L
+                            HttpFetch.range(task.url, from, from + blockBytes - 1, task.headers).use { resp ->
+                                if (!resp.isSuccessful && resp.code != 206) error("http ${resp.code}")
+                                resp.body?.byteStream()?.use { input ->
+                                    val buf = ByteArray(BUFFER)
+                                    var pos = from
+                                    while (true) {
+                                        if (stop.get() || cancel.get()) return
+                                        val n = input.read(buf)
+                                        if (n <= 0) break
+                                        synchronized(raf) {
+                                            raf.seek(pos)
+                                            raf.write(buf, 0, n)
+                                        }
+                                        pos += n
+                                        blockDone += n
+                                        var publishNow = false
+                                        synchronized(lock) {
+                                            done += n
+                                            unknownDone = done
+                                            val now = System.currentTimeMillis()
+                                            if (done - lastPublish > 1_048_576L || now - lastPublishTs > 500) {
+                                                lastPublish = done
+                                                lastPublishTs = now
+                                                publishNow = true
+                                            }
+                                        }
+                                        if (publishNow) {
+                                            mutate(key) { it.copy(doneBytes = done) }
+                                            saveUnknownProgress(stateFile, done)
+                                        }
+                                    }
+                                }
+                            }
+                            if (blockDone == 0L) return // 空块：到文件末尾，无更多数据
+                        }
+                    } finally {
+                        runCatching { raf.close() }
+                    }
+                }.onFailure { if (!stop.get() && !cancel.get()) throw it }
+            }.apply { isDaemon = true }
+        }
+        threads.forEach { it.start() }
+        var lastBytes = done
+        var lastTs = System.currentTimeMillis()
+        while (threads.any { it.isAlive }) {
+            Thread.sleep(400)
+            val now = System.currentTimeMillis()
+            val cur = synchronized(lock) { done }
+            if (now - lastTs >= 1000) {
+                val bps = ((cur - lastBytes) * 1000.0 / (now - lastTs)).toLong()
+                mutate(key) { it.copy(speedBps = bps) }
+                lastBytes = cur
+                lastTs = now
+            }
+            if (stop.get() || cancel.get()) {
+                threads.forEach { it.interrupt() }
+                break
+            }
+        }
+        threads.forEach { it.join(3000) }
+        synchronized(lock) { saveUnknownProgress(stateFile, done) }
+        mutate(key) { it.copy(doneBytes = done) }
+        if (stop.get() || cancel.get()) return
+        if (done <= 0) error("empty download")
+        renameToFinal(taskDir(key), task)
+    }
+
+    @Volatile
+    private var unknownDone: Long = 0L
+
+    private fun loadUnknownProgress(file: File): Long {
+        if (!file.exists()) return 0L
+        return runCatching {
+            val text = file.readText().trim()
+            if (text.isEmpty()) 0L
+            else text.toLongOrNull() ?: 0L
+        }.getOrDefault(0L)
+    }
+
+    private fun saveUnknownProgress(file: File, done: Long) {
+        runCatching { file.writeText(done.toString()) }
     }
 
     private fun fetchSegment(
@@ -420,5 +538,6 @@ class SegmentedDownloader(
         private const val PROGRESS_NAME = "progress.txt"
         private const val COMPLETE_FLAG = ".complete"
         private const val BUFFER = 64 * 1024
+        private const val UNKNOWN_BLOCK_SIZE = 8L * 1024 * 1024
     }
 }
