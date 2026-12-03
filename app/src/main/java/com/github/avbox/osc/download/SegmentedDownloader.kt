@@ -341,7 +341,8 @@ class SegmentedDownloader(
                 runCatching {
                     val raf = RandomAccessFile(dataFile, "rw")
                     try {
-                        while (!stop.get() && !cancel.get()) {
+                        var exhausted = false
+                        while (!stop.get() && !cancel.get() && !exhausted) {
                             val idx = nextBlock.getAndIncrement()
                             val from = idx * blockBytes
                             var blockDone = 0L
@@ -351,7 +352,7 @@ class SegmentedDownloader(
                                     val buf = ByteArray(BUFFER)
                                     var pos = from
                                     while (true) {
-                                        if (stop.get() || cancel.get()) return
+                                        if (stop.get() || cancel.get()) return@use
                                         val n = input.read(buf)
                                         if (n <= 0) break
                                         synchronized(raf) {
@@ -378,7 +379,7 @@ class SegmentedDownloader(
                                     }
                                 }
                             }
-                            if (blockDone == 0L) return // 空块：到文件末尾，无更多数据
+                            if (blockDone == 0L) exhausted = true // 空块：到文件末尾，无更多数据
                         }
                     } finally {
                         runCatching { raf.close() }
