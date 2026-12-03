@@ -245,6 +245,9 @@ internal class PlayerActionsDelegate(private val host: VideoPlayerController) : 
             if (toPortrait) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         hideBottom()
+        // 按钮切屏不经过 vm.rotating，onConfigurationChanged 里不会刷新手势状态。
+        // 直接触发一次尺寸回调，让手势层拿到新方向后立即重新计算。
+        host.onHostSizeChanged(host.width, host.height)
     }
 
     override fun onParamsClicked() {

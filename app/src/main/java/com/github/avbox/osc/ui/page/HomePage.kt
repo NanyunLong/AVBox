@@ -115,7 +115,6 @@ import com.github.avbox.osc.ui.components.glassTopBarSurface
 import com.github.avbox.osc.ui.components.heroSpotlightHeight
 import com.github.avbox.osc.ui.components.rememberVodCardMenuState
 import com.github.avbox.osc.ui.page.jumpToSearch
-import com.github.avbox.osc.ui.page.MainNavRequest
 import com.github.avbox.osc.ui.theme.AppThemeState
 import com.github.avbox.osc.ui.theme.cardContainer
 import com.github.avbox.osc.util.HomeSettings
@@ -257,11 +256,15 @@ fun HomePage(
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                // 记录入口：放在三点与搜索之间
+                // 记录入口：放在三点与搜索之间，独立 Activity（主页下一层）
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clickable { MainNavRequest.navigate(MainNavRequest.TARGET_RECORDS) },
+                        .clickable {
+                            context.startActivity(
+                                Intent(context, com.github.avbox.osc.ui.RecordsActivity::class.java),
+                            )
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

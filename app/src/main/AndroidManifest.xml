@@ -95,6 +95,9 @@
             android:name=".ui.SearchActivity"
             android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity
+            android:name=".ui.RecordsActivity"
+            android:launchMode="singleTop" />
+        <activity
             android:name=".ui.PartitionListActivity"
             android:launchMode="singleTop" />
         <activity

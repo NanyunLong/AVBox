@@ -220,8 +220,13 @@ class PlayContainer(activity: Activity) : FrameLayout(activity), CustomAdapt, Pl
         )
         hostSuspended = true
         val view = kernelView
-        if (view != null && !previewExiting && !scheduler.isConfirmedAudioOnly()) {
-            if (playerController != null) playerController.setLifecyclePaused(view.isPlaying)
+        // 画中画模式下不暂停视频：小窗要继续播。
+        // 宿主的生命周期暂停只标记状态，不能停掉画面/声音，
+        // 否则进 PiP 后自动暂停、退出后声音继续播且无法恢复。
+        if (playerController != null) {
+            playerController.setLifecyclePaused(view?.isPlaying == true && !uiState().pipMode)
+        }
+        if (view != null && !previewExiting && !scheduler.isConfirmedAudioOnly() && !uiState().pipMode) {
             view.pause()
         }
     }

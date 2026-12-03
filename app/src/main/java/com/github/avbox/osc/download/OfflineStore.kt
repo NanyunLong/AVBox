@@ -352,8 +352,14 @@ object OfflineStore {
                             return
                         }
                         "paused", "removed" -> {
-                            if (d.isStopped(source.key)) d.markExternalPaused(source.key)
-                            break
+                            // 只有用户确实点了暂停时才退出轮询并标记暂停。
+                            // 恢复后 aria2 状态从 paused 到 active 是异步的，
+                            // 此时若直接 break，进度会永远停在原地不动。
+                            if (d.isStopped(source.key)) {
+                                d.markExternalPaused(source.key)
+                                break
+                            }
+                            // 继续等待 aria2 状态变化，下一轮重新查询
                         }
                     }
                 }

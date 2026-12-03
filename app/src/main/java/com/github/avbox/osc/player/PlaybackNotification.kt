@@ -63,7 +63,7 @@ object PlaybackNotification {
                 .setOngoing(isPip)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
-                .addAction(R.drawable.ic_dl_delete, "关闭", close)
+                .addAction(R.drawable.ic_pip_close, "关闭", close)
                 .build()
             mgr.notify(NOTIFY_ID, n)
         }.onFailure { AppLog.e("PlaybackNotification", it) }

@@ -401,7 +401,9 @@ class DetailActivity : BaseActivity(), PageHost {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         settleRotationAfterExit()
-        // 画中画返回或旋转后：确保手势层尺寸与 previewMode 同步刷新
+        // 方向变化后无论来源（传感器/按钮），都按真实全屏状态刷新 previewMode，
+        // 避免按钮切屏路径手势失效（vm.rotating 只覆盖传感器路径）
+        playContainer?.setPreviewMode(!isFullBox())
         playContainer?.uiState()?.updateIsPortrait(
             newConfig.orientation == Configuration.ORIENTATION_PORTRAIT,
         )

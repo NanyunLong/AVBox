@@ -89,13 +89,12 @@ import kotlinx.coroutines.launch
 
 private enum class AppTab(@StringRes val labelRes: Int, @DrawableRes val icon: Int) {
     HOME(R.string.tab_home, R.drawable.ic_tab_home),
-    RECORDS(R.string.tab_records, R.drawable.ic_tab_records),
     OFFLINE(R.string.tab_offline, R.drawable.ic_tab_offline),
     SETTINGS(R.string.tab_mine, R.drawable.ic_tab_mine),
 }
 
-/** 底部导航不展示 RECORDS：记录入口挪到首页顶栏。 */
-private val NAV_TABS = AppTab.entries.filter { it != AppTab.RECORDS }
+/** 底部导航页签：记录页已独立为 RecordsActivity，不再作为 pager 同层页。 */
+private val NAV_TABS = AppTab.entries
 
 @Composable
 fun MainScreen() {
@@ -143,7 +142,7 @@ private fun MainContent() {
         MainNavRequest.requests.collect { target ->
             val idx = when (target) {
                 MainNavRequest.TARGET_OFFLINE -> AppTab.entries.indexOf(AppTab.OFFLINE)
-                MainNavRequest.TARGET_RECORDS -> AppTab.entries.indexOf(AppTab.RECORDS)
+                MainNavRequest.TARGET_RECORDS -> 0
                 else -> 0
             }
             if (idx >= 0) pagerState.animateScrollToPage(idx)
@@ -334,7 +333,6 @@ private fun MainContent() {
                         CompositionLocalProvider(LocalLifecycleOwner provides pageLifecycleOwner) {
                             when (AppTab.entries[page]) {
                                 AppTab.HOME -> HomePage(homeViewModel, pageContentPadding)
-                                AppTab.RECORDS -> RecordsPage(contentPadding = pageContentPadding)
                                 AppTab.OFFLINE -> OfflinePage(pageContentPadding) { ep ->
                                     OfflinePlayer.play(context, ep)
                                 }
