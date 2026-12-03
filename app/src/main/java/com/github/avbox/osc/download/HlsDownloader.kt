@@ -4,6 +4,12 @@ import com.github.avbox.osc.util.AppLog
 import java.io.File
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.CompletionService
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -123,10 +129,52 @@ class HlsDownloader(private val headers: Map<String, String>) {
     fun download(playlist: HlsPlaylist, target: File, onProgress: (Long) -> Unit, isCanceled: () -> Boolean) {
         target.parentFile?.mkdirs()
         val keyCache = HashMap<String, ByteArray>()
-        var total = 0L
+        val segments = playlist.segments
+        if (segments.isEmpty()) return
+        // 并发分片下载（对齐 EasyBox）：旧实现 for 循环串行逐个下，单连接慢。
+        // 现在 N 线程并发取分片，主线程按 index 顺序写盘（TS 流必须有序）。
+        val workers = Executors.newFixedThreadPool(HLS_CONCURRENCY.coerceAtMost(segments.size))
+        val completion = ExecutorCompletionService<Result>(workers)
+        val total = AtomicLong(0L)
+        var lastProgress = 0L
+        var lastProgressTs = 0L
         target.outputStream().buffered().use { out ->
-            for (seg in playlist.segments) {
+            var nextWrite = 0
+            val pending = HashMap<Int, Future<Result>>()
+            var submitted = 0
+            while (nextWrite < segments.size || pending.isNotEmpty()) {
                 if (isCanceled()) return
+                // 补满并发窗口
+                while (submitted < segments.size && pending.size < HLS_CONCURRENCY) {
+                    val seg = segments[submitted]
+                    val future = completion.submit { fetchSegmentBytes(seg, keyCache) }
+                    pending[submitted] = future
+                    submitted++
+                }
+                // 只等下一个该写的分片（按序），其余在后台并发取
+                val result = pending.remove(nextWrite)!!.get()
+                if (isCanceled()) return
+                out.write(result.data)
+                nextWrite++
+                val now = total.addAndGet(result.data.size.toLong())
+                if (now - lastProgress > 1_048_576L || System.currentTimeMillis() - lastProgressTs > 500) {
+                    lastProgress = now
+                    lastProgressTs = System.currentTimeMillis()
+                    onProgress(now)
+                }
+            }
+            onProgress(total.get())
+        }
+    }
+
+    private class Result(val data: ByteArray)
+
+    /** 取单个分片（含 AES-128 解密），失败重试最多 3 次。 */
+    private fun fetchSegmentBytes(seg: HlsSegment, keyCache: HashMap<String, ByteArray>): Result {
+        var lastErr: Throwable? = null
+        repeat(3) { attempt ->
+            if (attempt > 0) Thread.sleep(200L * attempt)
+            runCatching {
                 var data = fetchBytes(seg.url)
                 val key = seg.keyLine
                 if (key != null) {
@@ -141,11 +189,10 @@ class HlsDownloader(private val headers: Map<String, String>) {
                         }
                     }
                 }
-                out.write(data)
-                total += data.size
-                onProgress(total)
-            }
+                return Result(data)
+            }.onFailure { lastErr = it }
         }
+        throw lastErr ?: IllegalStateException("segment fetch failed")
     }
 
     private fun decryptAes128(data: ByteArray, key: ByteArray, ivHex: String?, index: Int): ByteArray {
@@ -188,6 +235,7 @@ class HlsDownloader(private val headers: Map<String, String>) {
 
     companion object {
         private const val MAX_VARIANT_DEPTH = 3
+        private const val HLS_CONCURRENCY = 8
 
         fun fingerprint(text: String): String {
             val md = MessageDigest.getInstance("MD5")
