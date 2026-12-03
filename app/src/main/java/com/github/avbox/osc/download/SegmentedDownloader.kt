@@ -191,6 +191,7 @@ class SegmentedDownloader(
     private suspend fun download(key: String, task: DownloadTask, stop: AtomicBoolean, cancel: AtomicBoolean) {
         // 直链下载整份委托给 FongMi 的 FmDownload（久经考验：探测合并进首个请求、并发分片、
         // If-Range/ETag 校验、断点续传、Range 不支持时降级顺序下载）。速度与探测准度对齐 EasyBox。
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "fm download enter ${task.episodeName}")
         mutate(key) { it.copy(state = TaskState.RUNNING, error = null) }
         val dir = taskDir(key)
         dir.mkdirs()
@@ -243,6 +244,7 @@ class SegmentedDownloader(
             }
         } catch (t: Throwable) {
             AppLog.e("FmDownload", t)
+            com.github.avbox.osc.util.DiagLog.e("CACHE", "fm direct error ${task.episodeName}", t)
             if (cancel.get()) {
                 mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
             } else if (stop.get()) {
