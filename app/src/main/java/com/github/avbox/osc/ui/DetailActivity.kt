@@ -399,14 +399,12 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     /**
-     * PiP 期间冻结 previewMode 布局切换。PiP 进出会连环触发
-     * onConfigurationChanged + onPictureInPictureModeChanged，二者都无条件调
-     * setPreviewMode(!isFullBox())，而 isFullBox() 依赖的 vm.fullScreen/rotating 在 PiP
-     * 过渡期会丢失或抖动，导致布局在 preview/全屏间反复翻转 → surface 反复重建 →
-     * 表现为重连/闪屏/画面缩到角落。PiP 期间一律不改布局，只让退出 PiP 后按稳定状态设一次。
+     * 按当前真实全屏状态刷新 previewMode。PiP 进出会连环触发
+     * onConfigurationChanged + onPictureInPictureModeChanged，二者都调这里，但
+     * setPreviewMode 已幂等——过渡期值没变就是 no-op，不会重建 surface，
+     * 只有真正切换（进/出全屏、进/出 PiP）才动一次布局。
      */
     private fun applyPreviewModeForCurrentState() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode) return
         playContainer?.setPreviewMode(!isFullBox())
     }
 
@@ -414,7 +412,8 @@ class DetailActivity : BaseActivity(), PageHost {
         super.onConfigurationChanged(newConfig)
         settleRotationAfterExit()
         // 方向变化后无论来源（传感器/按钮），都按真实全屏状态刷新 previewMode，
-        // 避免按钮切屏路径手势失效（vm.rotating 只覆盖传感器路径）
+        // 避免按钮切屏路径手势失效（vm.rotating 只覆盖传感器路径）。
+        // setPreviewMode 已幂等：PiP 进出反复回调时值没变就是 no-op，不会重建 surface。
         applyPreviewModeForCurrentState()
         playContainer?.uiState()?.updateIsPortrait(
             newConfig.orientation == Configuration.ORIENTATION_PORTRAIT,
@@ -570,6 +569,16 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     override fun onDestroy() {
+        // 叉掉画中画兜底：正常扩大回前台不会销毁 Activity（onPictureInPictureModeChanged(false)
+        // 已把 pipMode 置 false），只有叉掉 PiP 才会带着 pipMode=true 走到 onDestroy。
+        // onStop 靠 isFinishing 判定叉掉，但部分机型/路径上 isFinishing 不为 true，
+        // 导致 stopForExitFullscreen 没执行、声音继续后台播放。这里在最终销毁时兜底：
+        // 引擎仍在播就无条件停掉并释放，releaseEngineNow 幂等，不会误伤已停止的场景。
+        if (playContainer?.uiState()?.pipMode == true) {
+            AppLog.i("echo-pip closed via onDestroy: stop playback")
+            runCatching { playContainer?.stopForExitFullscreen() }
+            runCatching { com.github.avbox.osc.player.PlaybackService.releaseEngineNow() }
+        }
         // 关闭播放页时清掉 PiP/播放通知，避免通知残留
         runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
         playContainer?.cancelCastWait()

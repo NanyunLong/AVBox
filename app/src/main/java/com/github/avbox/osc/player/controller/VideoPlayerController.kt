@@ -514,6 +514,12 @@ class VideoPlayerController(
     }
 
     override fun setPreviewMode(previewMode: Boolean) {
+        // 幂等：值没变直接跳过。PiP 进出会连环触发 onConfigurationChanged +
+        // onPictureInPictureModeChanged，二者都无条件调 setPreviewMode(!isFullBox())，
+        // 而过渡期 isFullBox() 依赖的 vm.fullScreen/rotating 会抖动，若每次都改布局 +
+        // hideBottom + 清 lockState，会让 surface 反复重建，表现为重连/闪屏/画面缩到角落。
+        // 改成值未变化即 no-op 后，重复调用不再重建，只有真正切换才动布局。
+        if (state.previewMode == previewMode) return
         state.updatePreviewMode(previewMode)
         if (previewMode && state.controlsVisible) actions.hideBottom()
         uiHandler.removeCallbacks(lockHideRunnable)
