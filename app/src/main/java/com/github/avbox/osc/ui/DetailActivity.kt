@@ -549,7 +549,7 @@ class DetailActivity : BaseActivity(), PageHost {
             AppLog.i("echo-pip closed via onStop: stop playback")
             runCatching {
                 playContainer?.stopForExitFullscreen()
-                com.github.avbox.osc.player.PlaybackService.peek()?.release()
+                com.github.avbox.osc.player.PlaybackService.releaseEngineNow()
             }
             runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
             finish()

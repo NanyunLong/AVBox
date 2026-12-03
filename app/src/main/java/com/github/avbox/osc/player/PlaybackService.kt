@@ -681,6 +681,16 @@ class PlaybackService : Service() {
             current?.release()
         }
 
+        /**
+         * 彻底释放 engine 并清空单例引用。画中画叉掉等场景必须用这个，
+         * 而不是 peek()?.release()——后者只 release 对象、不清静态 engine 引用，
+         * 会残留坏 engine 导致之后从历史/详情进播放页拿到已释放的 engine 而黑屏。
+         */
+        @JvmStatic
+        fun releaseEngineNow() {
+            releaseEngine()
+        }
+
         @JvmStatic
         fun onEngineReleased(released: PlaybackEngine) {
             if (engine === released) engine = null
