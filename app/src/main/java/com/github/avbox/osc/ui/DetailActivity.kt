@@ -542,7 +542,8 @@ class DetailActivity : BaseActivity(), PageHost {
         //         Activity 保持可见不触发 onStop，因此这里不会误停
         // （不能在这里判断 lifecycle 状态：扩大回前台时 onResume 还没触发，
         //  Activity 暂时不是 RESUMED，会误判成叉掉导致黑屏+手势失效）
-        if (playContainer?.uiState()?.pipMode == true) {
+        val systemInPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+        if (systemInPip && playContainer?.uiState()?.pipMode == true) {
             AppLog.i("echo-pip closed via onStop: stop playback")
             runCatching {
                 playContainer?.stopForExitFullscreen()
