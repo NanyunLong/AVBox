@@ -169,7 +169,7 @@ class HlsDownloader(private val headers: Map<String, String>) {
 
     private class Result(val data: ByteArray)
 
-    /** 取单个分片（含 AES-128 解密），失败重试最多 3 次。 */
+    /** 取单个分片（含 AES-128 解密），失败重试最多 3 次并记录 HTTP 状态码。 */
     private fun fetchSegmentBytes(seg: HlsSegment, keyCache: HashMap<String, ByteArray>): Result {
         var lastErr: Throwable? = null
         repeat(3) { attempt ->
@@ -190,7 +190,10 @@ class HlsDownloader(private val headers: Map<String, String>) {
                     }
                 }
                 return Result(data)
-            }.onFailure { lastErr = it }
+            }.onFailure { err ->
+                lastErr = err
+                AppLog.i("hls seg fail attempt=$attempt idx=${seg.index} code=${err.message?.take(80)} url=${seg.url.take(90)}")
+            }
         }
         throw lastErr ?: IllegalStateException("segment fetch failed")
     }
