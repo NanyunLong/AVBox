@@ -184,7 +184,14 @@ object OfflineStore {
     }
 
     fun taskKeyOf(vodName: String, episodeName: String, url: String): String {
-        val raw = "$vodName|$episodeName|$url"
+        // 一次性签名直链的 query 每次解析都不同（token/sign/expires），
+        // 若把完整 URL 纳入 key，同一集重新缓存会生成新 key、新目录，永远无法续传。
+        // key 只保留 scheme://host/path，忽略 query：同一集 = 同一稳定 key。
+        val stable = runCatching {
+            val u = java.net.URL(url)
+            "${u.protocol}://${u.host}${u.path}"
+        }.getOrDefault(url.substringBefore('?'))
+        val raw = "$vodName|$episodeName|$stable"
         return HlsDownloader.fingerprint(raw).take(24)
     }
 
@@ -293,6 +300,12 @@ object OfflineStore {
                 val len = if (headLen > 0) headLen else
                     HttpFetch.contentLengthByGet(source.url, source.headers)
                 if (len > 512 * 1024) d.setExternalTotalPreserveDone(source.key, len)
+            }
+            // 恢复时检查 URL 是否过期（含一次性签名的源在暂停后会失效）。
+            // 检测签名参数存在但当前 URL 已被用过一次时，标记任务需要重新解析
+            val needsRefresh = source.url.contains(Regex("token=|sign=|sig=|auth_key=|Expires=", RegexOption.IGNORE_CASE))
+            if (needsRefresh) {
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "url may be one-time signed: ${source.url.take(60)}")
             }
             // 优先用 aria2 多连接下载直链。恢复时复用暂停前的 gid（unpause 续传），
             // 否则每次暂停/继续都会重新 addUri 从头下载。

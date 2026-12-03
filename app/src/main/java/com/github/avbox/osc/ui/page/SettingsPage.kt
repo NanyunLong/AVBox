@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -306,7 +307,20 @@ fun SettingsPage(
             }
 
             SettingsGroup(title = null) {
+                // 办流量卡入口：与关于/访问仓库同组，放在关于上面
+                var showCardChannels by androidx.compose.runtime.remember {
+                    androidx.compose.runtime.mutableStateOf(false)
+                }
                 SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsRow(
+                        title = "办流量卡",
+                        subtitle = "查看可用渠道",
+                        iconRes = R.drawable.ic_sim_card,
+                        onClick = { showCardChannels = true },
+                    )
+                }
+
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = stringResource(R.string.settings_about),
                         subtitle = stringResource(R.string.settings_about_subtitle),
@@ -321,6 +335,32 @@ fun SettingsPage(
                         subtitle = stringResource(R.string.settings_github_subtitle),
                         iconRes = R.drawable.ic_settings_github,
                         onClick = { openExternalUrl(context, GITHUB_REPO_URL) },
+                    )
+                }
+                if (showCardChannels) {
+                    AVBoxAlertDialog(
+                        onDismissRequest = { showCardChannels = false },
+                        title = { Text("办流量卡") },
+                        text = { Text("请选择渠道，将跳转到浏览器打开") },
+                        dismissButton = {
+                            TextButton(onClick = { showCardChannels = false }) {
+                                Text(stringResource(R.string.common_cancel))
+                            }
+                        },
+                        confirmButton = {
+                            Row(
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            ) {
+                                TextButton(onClick = {
+                                    showCardChannels = false
+                                    openExternalUrl(context, "http://ka.dandanhou.net/index?k=K3JGN1E5Z28rZVk9")
+                                }) { Text("渠道 1") }
+                                TextButton(onClick = {
+                                    showCardChannels = false
+                                    openExternalUrl(context, "https://web.haokalingqu.com/ProductEn/Shop/c92ccd5a53645a76")
+                                }) { Text("渠道 2") }
+                            }
+                        },
                     )
                 }
             }

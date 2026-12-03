@@ -20,6 +20,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.base.BaseActivity
@@ -441,9 +442,8 @@ class DetailActivity : BaseActivity(), PageHost {
         tryEnterPip()
     }
 
-    // 记录 onResume 是否已触发：区分「点 X 关窗」和「点扩大回前台」。
-    // 点扩大时系统先 onResume 再回调 pip=false，isResumed 为 true。
-    private var resumedOnce = false
+    // 画中画关窗判定改为读真实 lifecycle 状态（见 onPictureInPictureModeChanged），
+    // 不再用 onResume 标记：进 PiP 后系统仍会 onResume，标记不可靠。
 
     private fun tryEnterPip() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -497,7 +497,12 @@ class DetailActivity : BaseActivity(), PageHost {
             // 用户叉掉小窗：Activity 不会回到前台（onResume 不触发），
             // 此时直接停止播放并结束页面，避免后台继续出声音。
             // 点小窗放大回前台时系统会先 onResume 再走这里，isFinishing=false 不受影响。
-            if (!isFinishing && !resumedOnce) {
+            // 用真实 lifecycle 状态区分：叉掉小窗时 Activity 已非 RESUMED；
+            // 点小窗放大回前台时仍处于 RESUMED。
+            // （不能用 resumedOnce：进 PiP 后系统仍会回调 onResume 把它置 true，
+            //  导致第二次叉掉时判断失效，声音继续在后台播放。）
+            val stillResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (!isFinishing && !stillResumed) {
                 AppLog.i("echo-pip closed from window X: stop playback")
                 runCatching {
                     playContainer?.stopForExitFullscreen()
@@ -529,7 +534,6 @@ class DetailActivity : BaseActivity(), PageHost {
 
     override fun onResume() {
         super.onResume()
-        resumedOnce = true
         lastVodInfo = vm.vodInfo
         applyStatusBarAppearance()
         playContainer?.hostResume()
@@ -544,6 +548,22 @@ class DetailActivity : BaseActivity(), PageHost {
     override fun onPause() {
         playContainer?.hostPause()
         super.onPause()
+    }
+
+    override fun onStop() {
+        // 叉掉 PiP 窗口后系统直接 onStop，不再走 onPictureInPictureModeChanged。
+        // 如果此刻还标记为 pip 且已非 RESUMED，说明小窗被关闭，立即停掉播放。
+        if (playContainer?.uiState()?.pipMode == true &&
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            AppLog.i("echo-pip closed via onStop: stop playback")
+            runCatching {
+                playContainer?.stopForExitFullscreen()
+                com.github.avbox.osc.player.PlaybackService.peek()?.release()
+            }
+            runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
+        }
+        super.onStop()
     }
 
     override fun onDestroy() {

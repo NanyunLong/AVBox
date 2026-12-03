@@ -11,7 +11,7 @@
     <string name="home_load_partial_timeout">部分內容載入超時，可下拉重新整理重試</string>
     <string name="toast_network_error">網絡錯誤</string>
     <string name="thunder_error_network_refused">拒絕的網絡連接</string>
-    <string name="settings_about_disclaimer">本軟件僅提供聚合展示功能，所有資源均來自互聯網，軟件不參與任何內建、製作、上傳、儲存、下載等內容，也不接受任何捐贈、打賞、付費等謀利行為，軟件僅供開源學習參考，請於安裝後24小時內刪除。\n\n打包分發請保留出處\nhttps://github.com/CatVodTVOfficial/TVBoxOSC\nhttps://github.com/q215613905/TVBoxOS\nhttps://github.com/XiaochangXu/AVBox</string>
+    <string name="settings_about_disclaimer">本軟體僅提供聚合展示與本地/網絡媒體播放功能，所有資源均來自用戶自行配置的網際網路接口。軟體不參與任何內建、製作、上傳、儲存、下載等內容。本軟體僅供開源技術學習與交流參考，請於安裝後24小時內刪除，切勿用於任何違法違規或商業用途。\n\n【隱私保護】\n本軟體嚴格保護用戶隱私，不採集、不上傳、不儲存您的任何個人資訊、設備識別碼、觀看歷史及接口配置資料，所有配置與記錄均僅保存在本地設備中。\n\n【合作推廣說明】\n軟體內附帶的“流量卡辦理入口”為第三方運營商合作推廣渠道，僅供有大流量需求的用戶自願選擇，與本軟體功能無任何強制捆綁（不辦理亦可正常使用全部功能）。套餚資費、發貨激活及售後服務均由對應運營商負責，辦理前請仔細閱讀頁面資費說明。\n\n打包分發請保留出處\nhttps://github.com/CatVodTVOfficial/TVBoxOSC\nhttps://github.com/q215613905/TVBoxOS\nhttps://github.com/XiaochangXu/AVBox</string>
     <string name="preload_play_cache">邊播邊緩存</string>
     <string name="preload_cache_size">緩存容量</string>
     <string name="settings_clear_cache">清除緩存</string>

@@ -112,9 +112,16 @@ object HttpFetch {
                 .header("Range", "bytes=0-0")
             headers.forEach { (k, v) -> runCatching { b.header(k, v) } }
             client.newCall(b.build()).execute().use { resp ->
-                resp.header("Content-Length")?.toLongOrNull()
-                    ?: resp.header("Content-Range")?.substringAfter('/')?.toLongOrNull()
-                    ?: -1L
+                // Range 请求返回 206：Content-Length 是「这次返回的字节数」（通常 1），
+                // 真实总大小在 Content-Range 的斜杠后面。必须优先读 Content-Range。
+                val fromRange = resp.header("Content-Range")
+                    ?.substringAfter('/')?.toLongOrNull()
+                if (fromRange != null && fromRange > 0) return@runCatching fromRange
+                // 非 Range 响应（200）才有意义的 Content-Length
+                if (resp.code == 200) {
+                    resp.header("Content-Length")?.toLongOrNull()?.let { if (it > 0) return@runCatching it }
+                }
+                -1L
             }
         }.getOrDefault(-1L)
     }

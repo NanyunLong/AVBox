@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <!-- AI 机器人头：与 AI 辅助语义直接关联，替代旧的复用图标 -->
+    <path
+        android:fillColor="#4A90D9"
+        android:pathData="M480,120 Q480,80 440,80 Q400,80 400,120 L400,160 Q240,160 240,320 L240,600 Q240,720 360,720 L600,720 Q720,720 720,600 L720,320 Q720,160 560,160 L560,120 Q560,80 520,80 Q480,80 480,120 Z"/>
+    <!-- 天线点 -->
+    <path
+        android:fillColor="#4A90D9"
+        android:pathData="M480,40 A40,40 0,1 1,480,120 A40,40 0,1 1,480,40 Z"/>
+    <!-- 眼睛 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M360,400 A32,32 0,1 1,360,464 A32,32 0,1 1,360,400 Z M600,400 A32,32 0,1 1,600,464 A32,32 0,1 1,600,400 Z"/>
+    <!-- 嘴 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M360,560 L600,560 L600,580 Q480,640 360,580 Z"/>
+</vector>

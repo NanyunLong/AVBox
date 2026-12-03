@@ -175,7 +175,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
                         title = "启用 AI 辅助",
-                        leadingIconRes = R.drawable.ic_pref_ai,
+                        leadingIconRes = R.drawable.ic_ai_robot,
                         subtitle = "OpenAI 兼容接口，如 DeepSeek / 硅基流动 / Ollama",
                         checked = aiEnabled,
                         onCheckedChange = { v ->

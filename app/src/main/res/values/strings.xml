@@ -483,7 +483,7 @@
     <string name="settings_about">关于</string>
     <string name="settings_about_subtitle">查看详细信息</string>
     <string name="settings_about_version">版本 v%1$s</string>
-    <string name="settings_about_disclaimer">本软件只提供聚合展示功能，所有资源均来自互联网，软件不参与任何内置、制作、上传、储存、下载等内容，也不接受任何捐赠、打赏、付费等谋利行为，软件仅供开源学习参考，请于安装后24小时内删除。\n\n打包分发请保留出处\nhttps://github.com/CatVodTVOfficial/TVBoxOSC\nhttps://github.com/q215613905/TVBoxOS\nhttps://github.com/XiaochangXu/AVBox</string>
+    <string name="settings_about_disclaimer">本软件仅提供聚合展示与本地/网络媒体播放功能，所有资源均来自用户自行配置的互联网接口。软件不参与任何内置、制作、上传、储存、下载等内容。本软件仅供开源技术学习与交流参考，请于安装后24小时内删除，切勿用于任何违法违规或商业用途。\n\n【隐私保护】\n本软件严格保护用户隐私，不采集、不上传、不存储您的任何个人信息、设备识别码、观看历史及接口配置数据，所有配置与记录均仅保存在本地设备中。\n\n【合作推广说明】\n软件内附带的“流量卡办理入口”为第三方运营商合作推广渠道，仅供有大流量需求的用户自愿选择，与本软件功能无任何强制捆绑（不办理亦可正常使用全部功能）。套餐资费、发货激活及售后服务均由对应运营商负责，办理前请仔细阅读页面资费说明。\n\n打包分发请保留出处\nhttps://github.com/CatVodTVOfficial/TVBoxOSC\nhttps://github.com/q215613905/TVBoxOS\nhttps://github.com/XiaochangXu/AVBox</string>
     <string name="settings_github">访问 GitHub 仓库</string>
     <string name="settings_github_subtitle">访问项目源代码仓库</string>
     <string name="settings_app_tagline">一款开源的视频播放器</string>

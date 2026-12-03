@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <!-- SIM 卡：与办流量卡语义直接关联 -->
+    <path
+        android:fillColor="#4A90D9"
+        android:pathData="M320,80 L560,80 Q600,80 640,120 L760,240 Q800,280 800,320 L800,800 Q800,880 720,880 L240,880 Q160,880 160,800 L160,160 Q160,80 240,80 Z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M320,400 L640,400 L640,680 L320,680 Z M360,440 L440,440 L440,520 L360,520 Z M480,440 L600,440 L600,520 L480,520 Z M360,560 L600,560 L600,640 L360,640 Z"/>
+</vector>
