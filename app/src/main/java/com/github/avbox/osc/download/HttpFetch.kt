@@ -14,13 +14,34 @@ import java.util.concurrent.TimeUnit
  */
 object HttpFetch {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .retryOnConnectionFailure(true)
-        .build()
+    private fun trustAllCertificates(): javax.net.ssl.X509TrustManager {
+        return object : javax.net.ssl.X509TrustManager {
+            override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+            override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+        }
+    }
+
+    /**
+     * 下载/解析共用 client：信任所有证书（很多小众 CDN/二次解析源证书主机名不匹配，
+     * 严格校验会 SSLPeerUnverifiedException 直接拒掉，EasyBox/FongMi 都信任所有证书才能下）。
+     * 长读超时，供分片下载用。
+     */
+    private val client: OkHttpClient = run {
+        val trustManager = trustAllCertificates()
+        val sslContext = javax.net.ssl.SSLContext.getInstance("TLS")
+        sslContext.init(null, arrayOf<javax.net.ssl.TrustManager>(trustManager), java.security.SecureRandom())
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .sslSocketFactory(sslContext.socketFactory, trustManager)
+            .hostnameVerifier { _, _ -> true }
+            .build()
+    }
 
     private fun request(url: String, headers: Map<String, String>): Request {
         val b = Request.Builder().url(url)
