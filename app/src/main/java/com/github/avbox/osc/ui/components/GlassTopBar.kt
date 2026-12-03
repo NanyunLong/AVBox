@@ -38,14 +38,16 @@ fun Modifier.glassTopBarSurface(
     shape: Shape,
     fallbackColor: Color,
     pressEffect: Boolean = true,
-): Modifier = glassSurface(LocalTopBarGlassBackdrop.current, shape, fallbackColor, pressEffect)
+    showShadow: Boolean = true,
+): Modifier = glassSurface(LocalTopBarGlassBackdrop.current, shape, fallbackColor, pressEffect, showShadow)
 
 @Composable
 fun Modifier.glassSurface(
     shape: Shape,
     fallbackColor: Color,
     pressEffect: Boolean = true,
-): Modifier = glassSurface(emptyBackdrop(), shape, fallbackColor, pressEffect)
+    showShadow: Boolean = true,
+): Modifier = glassSurface(emptyBackdrop(), shape, fallbackColor, pressEffect, showShadow)
 
 @Composable
 private fun Modifier.glassSurface(
@@ -53,6 +55,7 @@ private fun Modifier.glassSurface(
     shape: Shape,
     fallbackColor: Color,
     pressEffect: Boolean,
+    showShadow: Boolean,
 ): Modifier {
     val config = LiquidGlassState.config
     val glassEnabled = backdrop != null &&
@@ -95,10 +98,12 @@ private fun Modifier.glassSurface(
         },
         highlight = { Highlight.Default },
         shadow = {
-            Shadow(
+            // showShadow=false 时不画投影：首页左上角源名胶囊较宽，
+            // 8dp 黑色投影会显成明显的一圈阴影（右上角窄不明显），故可单独关闭。
+            if (showShadow) Shadow(
                 radius = 8.dp,
                 color = Color.Black.copy(if (isLightTheme) 0.1f else 0.2f),
-            )
+            ) else Shadow(radius = 0.dp, color = Color.Transparent)
         },
         layerBlock = interactiveHighlight?.let(::pressGrowthLayerBlock),
         onDrawSurface = { drawRect(containerColor) },

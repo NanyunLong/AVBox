@@ -221,6 +221,9 @@ class LivePlayActivity : BaseActivity() {
         super.onDestroy()
         overlay.hideSwitchChannelSnapshot()
         PlaybackService.peek()?.exitLive()
+        // 退出直播必须释放播放器内核：exitLive 只退直播模式标记，不释放引擎，
+        // 缺这步会导致退出页面后声音仍在后台播放（onPause 在退出流程 exitingLivePlay=true 时还会跳过 pause）。
+        runCatching { releasePlayerKernel() }
         kernelView = null
         handler.removeCallbacksAndMessages(null)
         epgController.cancelAll()

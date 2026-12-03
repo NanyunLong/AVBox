@@ -200,7 +200,7 @@ fun HomePage(
                                 maxWidth - HomeTopBarControlSpacing,
                             ),
                         )
-                        .glassTopBarSurface(ContinuousCapsule, MaterialTheme.colorScheme.cardContainer)
+                        .glassTopBarSurface(ContinuousCapsule, MaterialTheme.colorScheme.cardContainer, showShadow = false)
                         .heightIn(min = 40.dp)
                         .clickable {
                             vm.refreshSubscribes()
