@@ -186,58 +186,78 @@ class SegmentedDownloader(
     private suspend fun download(key: String, task: DownloadTask, stop: AtomicBoolean, cancel: AtomicBoolean) {
         val dir = taskDir(key)
         dir.mkdirs()
+        // 总大小：优先用已保存的 task.totalBytes，避免 resume 时重新探测导致值变化。
+        // 值变化会让 planSegments 划分不同 → loadProgress 段数不匹配 → 无法续传（表现为进度条不动或从头下）。
+        // 只有第一次下载（totalBytes=-1）才探测，探测到后 mutate 保存，后续 resume 直接复用。
+        val total = if (task.totalBytes > 0) task.totalBytes else probeTotalBytes(task)
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "probe ${task.episodeName} total=$total url=${task.url.take(70)}")
+        mutate(key) { it.copy(totalBytes = total, doneBytes = 0L) }
         val dataFile = File(dir, DATA_NAME)
-        val stateFile = File(dir, PROGRESS_NAME)
-        // 断点续传：从上次已下载位置继续（progress.txt 单值 "0:已下载字节"）
-        val already = loadProgress(stateFile)
-        var done = already
-        mutate(key) { it.copy(doneBytes = already) }
+        val segments = planSegments(total)
         val raf = RandomAccessFile(dataFile, "rw")
+        val stateFile = File(dir, PROGRESS_NAME)
+        val doneMap = loadProgress(stateFile, segments.size)
+        val lock = Any()
+        var baseDone = doneMap.values.sum()
+        var lastPublish = 0L
+        var lastPublishTs = 0L
+        mutate(key) { it.copy(doneBytes = baseDone) }
+
         try {
-            // 用 Range: bytes=already- 直接发起下载（不做 HEAD/GET 主动探测，兼容性最好）。
-            // 服务器返回 206 → 支持 Range，Content-Range 的总值=总大小，从 already 续传；
-            // 返回 200 → 不支持 Range，从 0 全量下载（清空进度）。
-            HttpFetch.range(task.url, already, null, task.headers).use { resp ->
-                if (!resp.isSuccessful) error("http ${resp.code}")
-                val supportsRange = resp.code == 206
-                var start = already
-                var total = -1L
-                val cr = resp.header("Content-Range")
-                if (cr != null) {
-                    // 形如 "bytes 1048576-2097151/4194304"
-                    val totalPart = cr.substringAfter('/', "").trim()
-                    if (totalPart.isNotEmpty() && totalPart != "*") total = totalPart.toLongOrNull() ?: -1L
+            if (total > 0) raf.setLength(total)
+            val jobs = segments.mapIndexed { idx, seg ->
+                val already = doneMap[idx] ?: 0L
+                if (already >= seg.end - seg.start + 1) null
+                else Thread {
+                    runCatching {
+                        fetchSegment(task, seg, already, raf, stop, cancel) { delta ->
+                            synchronized(lock) {
+                                baseDone += delta
+                                // 每 500ms 或累积 1MB 更新一次，减少 UI 刷新开销
+                                if (baseDone - lastPublish > 1_048_576L ||
+                                    System.currentTimeMillis() - lastPublishTs > 500
+                                ) {
+                                    lastPublish = baseDone
+                                    lastPublishTs = System.currentTimeMillis()
+                                    mutate(key) { it.copy(doneBytes = baseDone) }
+                                }
+                            }
+                        }
+                        if (!stop.get() && !cancel.get()) {
+                            synchronized(lock) {
+                                doneMap[idx] = seg.end - seg.start + 1
+                                saveProgress(stateFile, doneMap)
+                            }
+                        }
+                    }.onFailure { if (!stop.get() && !cancel.get()) throw it }
+                }.apply { isDaemon = true }
+            }.filterNotNull()
+
+            jobs.forEach { it.start() }
+            var lastBytes = baseDone
+            var lastTs = System.currentTimeMillis()
+            while (jobs.any { it.isAlive }) {
+                Thread.sleep(400)
+                val now = System.currentTimeMillis()
+                val cur = synchronized(lock) { baseDone }
+                if (now - lastTs >= 1000) {
+                    val bps = ((cur - lastBytes) * 1000.0 / (now - lastTs)).toLong()
+                    mutate(key) { it.copy(speedBps = bps) }
+                    lastBytes = cur
+                    lastTs = now
                 }
-                if (total <= 0) total = resp.header("Content-Length")?.toLongOrNull() ?: -1L
-                if (!supportsRange && already > 0) {
-                    start = 0; done = 0; total = resp.header("Content-Length")?.toLongOrNull() ?: -1L
-                    mutate(key) { it.copy(totalBytes = total, doneBytes = 0) }
-                } else if (total > 0) {
-                    mutate(key) { it.copy(totalBytes = total) }
+                if (stop.get() || cancel.get()) {
+                    jobs.forEach { it.interrupt() }
+                    break
                 }
-                if (total > 0) raf.setLength(total)
-                val body = resp.body ?: error("empty body")
-                val input = body.byteStream()
-                val buf = ByteArray(BUFFER)
-                var pos = start
-                input.use { ins ->
-                    while (true) {
-                        if (stop.get() || cancel.get()) return
-                        val n = ins.read(buf)
-                        if (n <= 0) break
-                        synchronized(raf) { raf.seek(pos); raf.write(buf, 0, n) }
-                        pos += n
-                        done += n
-                        mutate(key) { it.copy(doneBytes = done) }
-                    }
-                }
-                if (stop.get() || cancel.get()) return
-                saveProgress(stateFile, done)
-                if (total > 0 && dataFile.length() != total) {
-                    throw IllegalStateException("size mismatch ${dataFile.length()} != $total")
-                }
-                renameToFinal(dir, task)
             }
+            jobs.forEach { it.join(3000) }
+            synchronized(lock) { saveProgress(stateFile, doneMap) }
+            if (stop.get() || cancel.get()) return
+            if (total > 0 && dataFile.length() != total) {
+                throw IllegalStateException("size mismatch ${dataFile.length()} != $total")
+            }
+            renameToFinal(dir, task)
         } finally {
             runCatching { raf.close() }
         }
@@ -344,16 +364,24 @@ class SegmentedDownloader(
         }
     }
 
-    /** 读已下载字节数（单值进度："0:已下载字节"）。 */
-    private fun loadProgress(file: File): Long {
-        if (!file.exists()) return 0L
-        return runCatching {
-            file.readLines().firstOrNull()?.substringAfter(':')?.toLongOrNull() ?: 0L
-        }.getOrDefault(0L)
+    private fun loadProgress(file: File, size: Int): MutableMap<Int, Long> {
+        val map = mutableMapOf<Int, Long>()
+        if (!file.exists()) return map
+        runCatching {
+            file.readLines().forEach { line ->
+                val parts = line.split(':')
+                if (parts.size == 2) {
+                    val idx = parts[0].toIntOrNull() ?: return@forEach
+                    val v = parts[1].toLongOrNull() ?: return@forEach
+                    if (idx in 0 until size) map[idx] = v
+                }
+            }
+        }
+        return map
     }
 
-    private fun saveProgress(file: File, done: Long) {
-        runCatching { file.writeText("0:$done") }
+    private fun saveProgress(file: File, map: Map<Int, Long>) {
+        runCatching { file.writeText(map.entries.joinToString("\n") { "${it.key}:${it.value}" }) }
     }
 
     companion object {
