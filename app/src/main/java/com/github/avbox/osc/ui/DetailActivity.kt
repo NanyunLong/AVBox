@@ -427,7 +427,7 @@ class DetailActivity : BaseActivity(), PageHost {
         applyPreviewModeForCurrentState()
         com.github.avbox.osc.util.DiagLog.i(
             "ROT",
-            "onConfigChanged orient=${newConfig.orientation} fullScreen=${vm.fullScreen.value} rotating=${vm.rotating.value} isFullBox=$isFullBox() touchBlocked=${playContainer?.touchBlocked} controlsVisible=${playContainer?.uiState()?.controlsVisible}",
+            "onConfigChanged orient=${newConfig.orientation} fullScreen=${vm.fullScreen.value} rotating=${vm.rotating.value} isFullBox=${isFullBox()} touchBlocked=${playContainer?.touchBlocked} controlsVisible=${playContainer?.uiState()?.controlsVisible}",
         )
         playContainer?.uiState()?.updateIsPortrait(
             newConfig.orientation == Configuration.ORIENTATION_PORTRAIT,
