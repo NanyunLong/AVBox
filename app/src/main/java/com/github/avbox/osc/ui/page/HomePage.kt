@@ -209,12 +209,13 @@ fun HomePage(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 用户指定原图作为胶囊 logo：等比完整显示，不超出控件框
+                    // 用户指定原图作为胶囊 logo：等比完整显示，不超出控件框。
+                    // 放大到 32dp（胶囊高 40dp），跟右侧 20dp 的源名图标明显区分开
                     Image(
                         painter = painterResource(R.drawable.ic_ai_assistant),
                         contentDescription = null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(32.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(

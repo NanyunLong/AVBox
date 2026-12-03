@@ -263,11 +263,36 @@ class PlaybackService : Service() {
         }
     }
 
+    /** 通知无封面时的兜底：应用图标位图（各密度取当前最合适的）。 */
+    private fun loadAppIconFallback(): Bitmap? = runCatching {
+        val drawable = resources.getDrawableForDensity(
+            R.mipmap.ic_launcher,
+            resources.displayMetrics.densityDpi,
+            null,
+        ) ?: return null
+        val bmp = android.graphics.Bitmap.createBitmap(
+            if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 192,
+            if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 192,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val canvas = android.graphics.Canvas(bmp)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        bmp
+    }.getOrNull()
+
     private fun updateArtwork(url: String?) {
         if (TextUtils.equals(artworkUrl, url)) return
         artworkUrl = url ?: ""
         artwork = null
-        if (TextUtils.isEmpty(artworkUrl)) return
+        if (TextUtils.isEmpty(artworkUrl)) {
+            // 无封面：刷新一次通知，让大图标落到应用图标兜底
+            if (mediaSession != null) {
+                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification())
+            }
+            return
+        }
         val request = ImageRequest.Builder(this)
             .data(artworkUrl)
             .size(256, 256)
@@ -338,7 +363,7 @@ class PlaybackService : Service() {
                 MediaStyle().setMediaSession(mediaSession?.sessionToken)
                     .setShowActionsInCompactView(1, 2, 3)
             )
-        val art = artwork
+        val art = artwork ?: loadAppIconFallback()
         if (art != null) builder.setLargeIcon(art)
         builder.addAction(
             NotificationCompat.Action(R.drawable.media_action_placeholder, "", actionIntent(ACTION_PLACEHOLDER))

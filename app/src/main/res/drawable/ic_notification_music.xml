@@ -4,10 +4,8 @@
     android:height="24dp"
     android:viewportWidth="960"
     android:viewportHeight="960">
-    <group
-        android:translateY="960">
-        <path
-            android:fillColor="@android:color/white"
-            android:pathData="M400,-200q-83,0 -141.5,-58.5T200,-400q0,-83 58.5,-141.5T400,-600q23,0 43,5t37,15v-260q0,-17 11.5,-28.5T520,-880h160q17,0 28.5,11.5T720,-840v80q0,17 -11.5,28.5T680,-720H560v320q0,83 -58.5,141.5T400,-200Zm0,-80q50,0 85,-35t35,-85q0,-50 -35,-85t-85,-35q-50,0 -85,35t-35,85q0,50 35,85t85,35Z"/>
-    </group>
+    <!-- 播放三角：与应用视频播放语义一致，替换原音符（被系统识别成音乐软件） -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M320,200 L720,480 L320,760 Z" />
 </vector>

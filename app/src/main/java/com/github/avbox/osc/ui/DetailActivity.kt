@@ -490,7 +490,20 @@ class DetailActivity : BaseActivity(), PageHost {
             playContainer?.touchBlocked = false
         } else {
             playContainer?.uiState()?.pipMode = false
-            // 退出 PiP（含点小窗放大回前台）：彻底恢复触摸/手势/竖横切换
+            // 用户叉掉小窗：Activity 不会回到前台（onResume 不触发），
+            // 此时直接停止播放并结束页面，避免后台继续出声音。
+            // 点小窗放大回前台时系统会先 onResume 再走这里，isFinishing=false 不受影响。
+            if (!isFinishing && !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                AppLog.i("echo-pip closed from window X: stop playback")
+                runCatching {
+                    playContainer?.stopForExitFullscreen()
+                    com.github.avbox.osc.player.PlaybackService.peek()?.release()
+                }
+                runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
+                finish()
+                return
+            }
+            // 退出 PiP（点小窗放大回前台）：彻底恢复触摸/手势/竖横切换
             playContainer?.touchBlocked = false
             // 关键：按当前真实全屏状态恢复 previewMode。退出 PiP 时 vm.fullScreen
             // 仍为 true（全屏播放中），此时不能置回 preview 模式，否则竖屏手势
@@ -506,13 +519,8 @@ class DetailActivity : BaseActivity(), PageHost {
             runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
             return
         }
-        // 仅画中画期间把播放内容同步到通知栏；退出时已在上面清掉
-        if (!isInPip) return
-        val vod = vm.vodInfo
-        val title = vod?.name ?: ""
-        val episode = vod?.playNote ?: ""
-        val playing = playContainer?.viewBridge()?.playState() == com.github.avbox.osc.player.core.PlayState.PLAYING
-        PlaybackNotification.update(this, title, episode, playing, isInPip)
+        // 仅画中画期间同步播放状态到系统媒体通知（由 PlaybackService 统一展示，
+        // 不再使用独立的 PlaybackNotification，避免两个通知叠加）
     }
 
     override fun onResume() {

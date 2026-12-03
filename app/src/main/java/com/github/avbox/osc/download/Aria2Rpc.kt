@@ -83,6 +83,13 @@ object Aria2Rpc {
                 put("max-connection-per-server", "16")
                 put("min-split-size", "1M")
                 put("continue", "true")
+                // 断点续传关键三件套：
+                // allow-overwrite：文件已存在时允许复用而不是改名新文件
+                // auto-file-renaming=false：绝不自动改名（改名=从头下载）
+                // file-allocation=none：不预分配（否则重复续传时清空内容）
+                put("allow-overwrite", "true")
+                put("auto-file-renaming", "false")
+                put("file-allocation", "none")
                 put("retry-wait", "2")
                 put("timeout", "30")
                 val hdr = JSONObject()

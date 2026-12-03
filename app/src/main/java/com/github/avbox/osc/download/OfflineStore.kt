@@ -335,9 +335,14 @@ object OfflineStore {
                     val doneBytes = st.optString("completedLength", "0").toLongOrNull() ?: 0L
                     val totalBytes = st.optString("totalLength", "0").toLongOrNull() ?: 0L
                     val speed = st.optString("downloadSpeed", "0").toLongOrNull() ?: 0L
-                    // aria2 知道真实总大小（含 m3u8 内的分片总量）：直接回填
+                    // aria2 知道真实总大小（含 m3u8 内的分片总量）：直接回填。
+                    // 过渡期（paused→active）totalLength 可能为 0，不覆盖已有总量
+                    val curTotal = d.taskOf(source.key)?.totalBytes ?: 0L
                     if (totalBytes > 0) {
                         d.updateExternalProgress(source.key, totalBytes, doneBytes, speed)
+                    } else if (curTotal > 0) {
+                        // 保留旧 total，只刷进度
+                        d.updateExternalProgress(source.key, doneBytes)
                     } else if (doneBytes > 0) {
                         d.updateExternalProgress(source.key, doneBytes)
                     }
