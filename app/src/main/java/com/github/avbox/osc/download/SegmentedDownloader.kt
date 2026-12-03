@@ -2,7 +2,6 @@ package com.github.avbox.osc.download
 
 import com.github.avbox.osc.util.AppLog
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -192,31 +191,42 @@ class SegmentedDownloader(
         dir.mkdirs()
         val target = File(dir, task.fileName)
         val signal = android.os.CancellationSignal()
-        // 监视 stop/cancel：置位即取消 FmDownload（它会保存分片元数据，下次续传）
-        val watcher = kotlinx.coroutines.launch(Dispatchers.IO) {
-            while (isActive && !stop.get() && !cancel.get()) {
-                Thread.sleep(200)
+        // 监视 stop/cancel：置位即取消 FmDownload（它会保存分片元数据，下次续传）。
+        // 用普通 Thread 而非 launch：这里没有 CoroutineScope，裸 launch 编译不过。
+        // done 标志让 watcher 在正常完成后自行退出，不留悬挂线程。
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val watcher = Thread {
+            while (!done.get() && !stop.get() && !cancel.get()) {
+                try {
+                    Thread.sleep(200)
+                } catch (_: InterruptedException) {
+                    break
+                }
             }
             if (stop.get() || cancel.get()) signal.cancel()
         }
+        watcher.isDaemon = true
+        watcher.start()
         try {
             val dl = FmDownload(task.url, target)
             dl.threads(threadCount)
             dl.headers(task.headers)
-            val ok = withContext(Dispatchers.IO) {
-                dl.get(signal) { total, bytes, speed ->
-                    mutate(key) {
-                        it.copy(
-                            totalBytes = if (total > 0) total else it.totalBytes,
-                            doneBytes = bytes,
-                            speedBps = speed,
-                        )
+            val ok: File? = withContext(Dispatchers.IO) {
+                dl.get(signal, object : FmDownload.ProgressListener {
+                    override fun onProgress(total: Long, bytes: Long, percent: Float) {
+                        mutate(key) {
+                            it.copy(
+                                totalBytes = if (total > 0) total else it.totalBytes,
+                                doneBytes = bytes,
+                                speedBps = dl.getSpeed(),
+                            )
+                        }
                     }
-                }
+                })
             }
-            watcher.cancel()
+            done.set(true)
             if (cancel.get()) {
-                mutate(key) { it.copy(state = TaskState.CANCELED) }
+                mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
             } else if (stop.get()) {
                 mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
             } else if (ok != null && ok.exists()) {
@@ -226,11 +236,10 @@ class SegmentedDownloader(
                 mutate(key) { it.copy(state = TaskState.FAILED, error = "download produced no file") }
             }
         } catch (t: Throwable) {
-            watcher.cancel()
             AppLog.e("FmDownload", t)
             if (cancel.get()) {
-                mutate(key) { it.copy(state = TaskState.CANCELED) }
-            } else if (stop.get() || t is kotlinx.coroutines.CancellationException) {
+                mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
+            } else if (stop.get()) {
                 mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
             } else {
                 mutate(key) { it.copy(state = TaskState.FAILED, error = t.message ?: t.javaClass.simpleName) }

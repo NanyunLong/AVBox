@@ -55,7 +55,7 @@ import okhttp3.Headers;
 import okhttp3.Request;
 import okhttp3.Response;
 
-public final class Download implements AutoCloseable {
+public final class FmDownload implements AutoCloseable {
 
     private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
     private static final Pattern CACHE_FILE = Pattern.compile("((?:[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\.part)(?:\\.properties(?:\\.tmp)?|\\.[0-3])?");
@@ -110,27 +110,27 @@ public final class Download implements AutoCloseable {
     private int threads;
     private boolean rangeUnsupported;
 
-    public static Download create(String url, File target) {
-        return new Download(url, target);
+    public static FmDownload create(String url, File target) {
+        return new FmDownload(url, target);
     }
 
-    public Download(String url, File target) {
+    public FmDownload(String url, File target) {
         this(new Request.Builder().url(url).tag(url).build(), target);
     }
 
-    public Download(Request request, File target) {
+    public FmDownload(Request request, File target) {
         this.original = request;
         this.target = target;
         this.directory = new File(target.getAbsoluteFile().getParentFile(), ".downloads");
     }
 
-    public Download tag(String tag) {
+    public FmDownload tag(String tag) {
         original = original.newBuilder().tag(tag).build();
         return this;
     }
 
     /** 设置下载请求头（Referer/UA 等），TaoBox 传入源站需要的 header。 */
-    public Download headers(java.util.Map<String, String> headers) {
+    public FmDownload headers(java.util.Map<String, String> headers) {
         if (headers == null || headers.isEmpty()) return this;
         Request.Builder builder = original.newBuilder();
         for (java.util.Map.Entry<String, String> e : headers.entrySet()) {
@@ -145,12 +145,12 @@ public final class Download implements AutoCloseable {
         return this;
     }
 
-    public Download directory(File directory) {
+    public FmDownload directory(File directory) {
         this.directory = directory;
         return this;
     }
 
-    public Download previousDirectory(File directory) {
+    public FmDownload previousDirectory(File directory) {
         previousDirectory = directory;
         return this;
     }
@@ -160,7 +160,7 @@ public final class Download implements AutoCloseable {
         for (File file : files) paths.add(file.getCanonicalPath());
         for (String path : paths) RETAINED.merge(path, 1, Integer::sum);
         return () -> {
-            synchronized (Download.class) {
+            synchronized (FmDownload.class) {
                 for (String path : paths) RETAINED.computeIfPresent(path, (name, count) -> count == 1 ? null : count - 1);
                 paths.clear();
             }
@@ -179,34 +179,34 @@ public final class Download implements AutoCloseable {
         Files.deleteIfExists(file.toPath());
     }
 
-    public Download maxBytes(long maxBytes) {
+    public FmDownload maxBytes(long maxBytes) {
         this.maxBytes = maxBytes > 0 ? maxBytes : Long.MAX_VALUE;
         return this;
     }
 
-    public Download size(long size) {
+    public FmDownload size(long size) {
         if (size <= 0) throw new IllegalArgumentException("Invalid download size");
         expectedSize = size;
         return this;
     }
 
-    public Download threads(int threads) {
+    public FmDownload threads(int threads) {
         if (threads < 0 || threads > MAX_PARTS) throw new IllegalArgumentException("Invalid download threads");
         this.threads = threads;
         return this;
     }
 
-    public Download resume(boolean resume) {
+    public FmDownload resume(boolean resume) {
         this.resume = resume;
         return this;
     }
 
-    public Download allowEmpty(boolean allowEmpty) {
+    public FmDownload allowEmpty(boolean allowEmpty) {
         this.allowEmpty = allowEmpty;
         return this;
     }
 
-    public Download strictStatus(boolean strictStatus) {
+    public FmDownload strictStatus(boolean strictStatus) {
         this.strictStatus = strictStatus;
         return this;
     }
@@ -239,7 +239,7 @@ public final class Download implements AutoCloseable {
         future = Task.submit(this::doInBackground);
     }
 
-    public Download cancel() {
+    public FmDownload cancel() {
         canceled = true;
         if (future != null) future.cancel(true);
         try {
@@ -250,7 +250,7 @@ public final class Download implements AutoCloseable {
         return this;
     }
 
-    public Download pause() {
+    public FmDownload pause() {
         paused = true;
         cancelRequests();
         return this;
