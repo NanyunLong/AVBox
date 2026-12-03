@@ -20,7 +20,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.base.BaseActivity
@@ -494,37 +493,23 @@ class DetailActivity : BaseActivity(), PageHost {
             playContainer?.touchBlocked = false
         } else {
             playContainer?.uiState()?.pipMode = false
-            // 用户叉掉小窗：Activity 不会回到前台（onResume 不触发），
-            // 此时直接停止播放并结束页面，避免后台继续出声音。
-            // 点小窗放大回前台时系统会先 onResume 再走这里，isFinishing=false 不受影响。
-            // 用真实 lifecycle 状态区分：叉掉小窗时 Activity 已非 RESUMED；
-            // 点小窗放大回前台时仍处于 RESUMED。
-            // （不能用 resumedOnce：进 PiP 后系统仍会回调 onResume 把它置 true，
-            //  导致第二次叉掉时判断失效，声音继续在后台播放。）
-            val stillResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-            if (!isFinishing && !stillResumed) {
-                AppLog.i("echo-pip closed from window X: stop playback")
-                runCatching {
-                    playContainer?.stopForExitFullscreen()
-                    com.github.avbox.osc.player.PlaybackService.peek()?.release()
-                }
-                runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
-                finish()
-                return
-            }
-            // 退出 PiP（点小窗放大回前台）：彻底恢复触摸/手势/竖横切换
+            // 扩大回前台：只做 UI 恢复，**不在这里停止播放**。
+            // 系统生命周期：扩大窗口时先回调 onPictureInPictureModeChanged(false) 再 onResume，
+            // 此时 Activity 还没到 RESUMED 状态。如果在这里判断 lifecycle 状态会误判为「叉掉」，
+            // 导致停引擎+finish，表现为：黑屏、无法返回、手势失效、再次进播放页也黑屏。
+            // 叉掉窗口的判定改到 onStop：关窗时 Activity 不可见触发 onStop，扩大时不触发 onStop。
+
+            // 恢复触摸/手势/竖横切换
             playContainer?.touchBlocked = false
-            // 关键：按当前真实全屏状态恢复 previewMode。退出 PiP 时 vm.fullScreen
-            // 仍为 true（全屏播放中），此时不能置回 preview 模式，否则竖屏手势
-            // 全部失效（previewMode 下手势被禁用）。
+            // 按当前真实全屏状态恢复 previewMode。退出 PiP 时 vm.fullScreen
+            // 仍为 true（全屏播放中），此时不能置回 preview 模式，否则竖屏手势全部失效。
             playContainer?.setPreviewMode(!isFullBox())
             playContainer?.uiState()?.updateControlsVisible(false)
             playContainer?.uiState()?.updateTopLeftVisible(true)
             playContainer?.uiState()?.updateTopRightVisible(true)
             // 恢复弹幕显示（进 PiP 时被隐藏）
             playContainer?.danmuLoadController?.setOverlayHidden(false)
-            playContainer?.hostResume()
-            // 退出 PiP：清除画中画通知，不再重建，避免通知残留
+            // 清除画中画通知，不再重建，避免通知残留
             runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
             return
         }
@@ -551,17 +536,20 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     override fun onStop() {
-        // 叉掉 PiP 窗口后系统直接 onStop，不再走 onPictureInPictureModeChanged。
-        // 如果此刻还标记为 pip 且已非 RESUMED，说明小窗被关闭，立即停掉播放。
-        if (playContainer?.uiState()?.pipMode == true &&
-            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        ) {
+        // 叉掉 PiP 窗口的判定：pipMode 标志还是 true 说明窗口被关闭。
+        // - 叉掉：系统直接 onStop，不回调 onPictureInPictureModeChanged(false)，pipMode 仍为 true
+        // - 扩大：先回调 onPictureInPictureModeChanged(false) 把 pipMode 置 false，再 onResume，
+        //         Activity 保持可见不触发 onStop，因此这里不会误停
+        // （不能在这里判断 lifecycle 状态：扩大回前台时 onResume 还没触发，
+        //  Activity 暂时不是 RESUMED，会误判成叉掉导致黑屏+手势失效）
+        if (playContainer?.uiState()?.pipMode == true) {
             AppLog.i("echo-pip closed via onStop: stop playback")
             runCatching {
                 playContainer?.stopForExitFullscreen()
                 com.github.avbox.osc.player.PlaybackService.peek()?.release()
             }
             runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
+            finish()
         }
         super.onStop()
     }

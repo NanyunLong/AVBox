@@ -357,7 +357,7 @@ fun SettingsPage(
                                 }) { Text("渠道 1") }
                                 TextButton(onClick = {
                                     showCardChannels = false
-                                    openExternalUrl(context, "https://web.haokalingqu.com/ProductEn/Shop/c92ccd5a53645a76")
+                                    openExternalUrl(context, "https://web.haokalingqu.com/home/c92ccd5a53645a76")
                                 }) { Text("渠道 2") }
                             }
                         },

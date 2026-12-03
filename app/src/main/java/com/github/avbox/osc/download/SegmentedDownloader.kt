@@ -186,7 +186,10 @@ class SegmentedDownloader(
     private suspend fun download(key: String, task: DownloadTask, stop: AtomicBoolean, cancel: AtomicBoolean) {
         val dir = taskDir(key)
         dir.mkdirs()
-        val total = probeTotalBytes(task)
+        // 总大小：优先用已保存的 task.totalBytes，避免 resume 时重新探测导致值变化。
+        // 值变化会让 planSegments 划分不同 → loadProgress 段数不匹配 → 无法续传（表现为进度条不动或从头下）。
+        // 只有第一次下载（totalBytes=-1）才探测，探测到后 mutate 保存，后续 resume 直接复用。
+        val total = if (task.totalBytes > 0) task.totalBytes else probeTotalBytes(task)
         com.github.avbox.osc.util.DiagLog.i("CACHE", "probe ${task.episodeName} total=$total url=${task.url.take(70)}")
         mutate(key) { it.copy(totalBytes = total, doneBytes = 0L) }
         val dataFile = File(dir, DATA_NAME)
@@ -299,16 +302,20 @@ class SegmentedDownloader(
         onDelta: (Long) -> Unit,
     ) {
         if (seg.end == Long.MAX_VALUE) {
-            fetchWhole(task, raf, stop, cancel, onDelta)
+            fetchWhole(task, already, raf, stop, cancel, onDelta)
             return
         }
         val from = seg.start + already
         if (from > seg.end) return
         HttpFetch.range(task.url, from, seg.end, task.headers).use { resp ->
             if (resp.code != 206 && resp.code != 200) error("http ${resp.code}")
+            // 服务器不支持 Range（返回 200 而非 206）且 already > 0：无法续传，报错。
+            // 继续写会导致数据错乱（从 0 读数据写到 from 位置）。
+            if (resp.code == 200 && already > 0) error("server not support range resume")
+            val startPos = if (resp.code == 206) from else seg.start
             resp.body?.byteStream()?.use { input ->
                 val buf = ByteArray(BUFFER)
-                var pos = from
+                var pos = startPos
                 while (true) {
                     if (stop.get() || cancel.get()) return
                     val n = input.read(buf)
@@ -326,16 +333,22 @@ class SegmentedDownloader(
 
     private fun fetchWhole(
         task: DownloadTask,
+        already: Long,
         raf: RandomAccessFile,
         stop: AtomicBoolean,
         cancel: AtomicBoolean,
         onDelta: (Long) -> Unit,
     ) {
-        HttpFetch.range(task.url, 0L, null, task.headers).use { resp ->
+        // 从 already 位置续传：Range: bytes=already- （end=null 表示到文件末尾）
+        HttpFetch.range(task.url, already, null, task.headers).use { resp ->
             if (!resp.isSuccessful) error("http ${resp.code}")
+            // 服务器不支持 Range（返回 200 而非 206）且 already > 0：无法续传，报错让用户重新下载。
+            // 如果继续写会导致数据错乱（从 0 读数据写到 already 位置）。
+            if (resp.code != 206 && already > 0) error("server not support range resume")
+            val startPos = if (resp.code == 206) already else 0L
             resp.body?.byteStream()?.use { input ->
                 val buf = ByteArray(BUFFER)
-                var pos = 0L
+                var pos = startPos
                 while (true) {
                     if (stop.get() || cancel.get()) return
                     val n = input.read(buf)

@@ -292,104 +292,11 @@ object OfflineStore {
             }
             downloadHls(d, task, hls)
         } else {
-            // 直链：入队时先探测真实大小（HEAD 被拒时 GET/Range 兜底）。
-            // 注意：对直链探测到的若是 m3u8 文本大小（几 KB），不写入，
-            // 由 aria2/分片下载的 Content-Range 真实值覆盖。
-            runCatching {
-                val headLen = HttpFetch.contentLength(source.url, source.headers)
-                val len = if (headLen > 0) headLen else
-                    HttpFetch.contentLengthByGet(source.url, source.headers)
-                if (len > 512 * 1024) d.setExternalTotalPreserveDone(source.key, len)
-            }
-            // 恢复时检查 URL 是否过期（含一次性签名的源在暂停后会失效）。
-            // 检测签名参数存在但当前 URL 已被用过一次时，标记任务需要重新解析
-            val needsRefresh = source.url.contains(Regex("token=|sign=|sig=|auth_key=|Expires=", RegexOption.IGNORE_CASE))
-            if (needsRefresh) {
-                com.github.avbox.osc.util.DiagLog.i("CACHE", "url may be one-time signed: ${source.url.take(60)}")
-            }
-            // 优先用 aria2 多连接下载直链。恢复时复用暂停前的 gid（unpause 续传），
-            // 否则每次暂停/继续都会重新 addUri 从头下载。
-            val existingGid = aria2Gid[source.key]
-            var gid: String? = existingGid
-            if (gid != null) {
-                val st = Aria2Rpc.tellStatus(gid)
-                val stStatus = st?.optString("status", "")
-                if (st == null || stStatus == "removed" || stStatus == "error") {
-                    // gid 失效：检查续传文件是否完整。
-                    // 没有 .aria2 控制文件时无法断点续传，删除部分文件强制重新
-                    val taskDir = File(rootDir(), source.key).apply { mkdirs() }
-                    val ctrlFile = File(taskDir, source.fileName + ".aria2")
-                    if (!ctrlFile.exists()) {
-                        val partFile = File(taskDir, source.fileName)
-                        if (partFile.exists()) partFile.delete()
-                    }
-                    aria2Gid.remove(source.key)
-                    gid = null
-                }
-            }
-            if (gid == null) {
-                val newGid = Aria2Rpc.addUri(
-                    source.url, source.headers,
-                    File(rootDir(), source.key).apply { mkdirs() }.absolutePath,
-                    source.fileName,
-                )
-                if (newGid != null) aria2Gid[source.key] = newGid
-                gid = newGid
-            } else {
-                // 复用旧任务：若在 aria2 内处于 paused，先恢复
-                Aria2Rpc.unpause(gid)
-            }
-            var toldPause = false
-            if (gid != null) {
-                com.github.avbox.osc.util.DiagLog.i("ARIA2", "gid=$gid url=${source.url.take(60)}")
-                while (true) {
-                    if (d.isCanceled(source.key)) { Aria2Rpc.remove(gid); aria2Gid.remove(source.key); break }
-                    // 暂停：通知 aria2 暂停并记录，恢复时 unpause
-                    val stopped = d.isStopped(source.key)
-                    if (stopped && !toldPause) { Aria2Rpc.pause(gid); toldPause = true }
-                    if (!stopped && toldPause) { Aria2Rpc.unpause(gid); toldPause = false }
-                    if (stopped) { Thread.sleep(600); continue }
-                    Thread.sleep(1000)
-                    val st = Aria2Rpc.tellStatus(gid) ?: break
-                    val status = st.optString("status", "")
-                    val doneBytes = st.optString("completedLength", "0").toLongOrNull() ?: 0L
-                    val totalBytes = st.optString("totalLength", "0").toLongOrNull() ?: 0L
-                    val speed = st.optString("downloadSpeed", "0").toLongOrNull() ?: 0L
-                    // aria2 知道真实总大小（含 m3u8 内的分片总量）：直接回填。
-                    // 过渡期（paused→active）totalLength 可能为 0，不覆盖已有总量
-                    val curTotal = d.taskOf(source.key)?.totalBytes ?: 0L
-                    if (totalBytes > 0) {
-                        d.updateExternalProgress(source.key, totalBytes, doneBytes, speed)
-                    } else if (curTotal > 0) {
-                        // 保留旧 total，只刷进度
-                        d.updateExternalProgress(source.key, doneBytes)
-                    } else if (doneBytes > 0) {
-                        d.updateExternalProgress(source.key, doneBytes)
-                    }
-                    when (status) {
-                        "complete" -> {
-                            d.markExternalDone(source.key, doneBytes)
-                            return
-                        }
-                        "error" -> {
-                            val errCode = st.optString("errorCode", "")
-                            d.markExternalFailed(source.key, "aria2 error $errCode")
-                            return
-                        }
-                        "paused", "removed" -> {
-                            // 只有用户确实点了暂停时才退出轮询并标记暂停。
-                            // 恢复后 aria2 状态从 paused 到 active 是异步的，
-                            // 此时若直接 break，进度会永远停在原地不动。
-                            if (d.isStopped(source.key)) {
-                                d.markExternalPaused(source.key)
-                                break
-                            }
-                            // 继续等待 aria2 状态变化，下一轮重新查询
-                        }
-                    }
-                }
-            }
+            // 直链：直接走分片下载器（支持 Range 多连接 + 断点续传）。
+            // 旧的 aria2 路径已移除：APK 内没有 aria2c 二进制，Aria2Rpc.start 必然失败，
+            // addUri 永远返回 null，那段轮询/暂停/恢复逻辑从未生效还干扰状态。
             d.run(source.key)
+        }
         }
     }
 
