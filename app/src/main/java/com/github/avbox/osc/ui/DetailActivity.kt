@@ -398,12 +398,24 @@ class DetailActivity : BaseActivity(), PageHost {
         // 视频尺寸不再强制横屏，方向完全交给传感器
     }
 
+    /**
+     * PiP 期间冻结 previewMode 布局切换。PiP 进出会连环触发
+     * onConfigurationChanged + onPictureInPictureModeChanged，二者都无条件调
+     * setPreviewMode(!isFullBox())，而 isFullBox() 依赖的 vm.fullScreen/rotating 在 PiP
+     * 过渡期会丢失或抖动，导致布局在 preview/全屏间反复翻转 → surface 反复重建 →
+     * 表现为重连/闪屏/画面缩到角落。PiP 期间一律不改布局，只让退出 PiP 后按稳定状态设一次。
+     */
+    private fun applyPreviewModeForCurrentState() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode) return
+        playContainer?.setPreviewMode(!isFullBox())
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         settleRotationAfterExit()
         // 方向变化后无论来源（传感器/按钮），都按真实全屏状态刷新 previewMode，
         // 避免按钮切屏路径手势失效（vm.rotating 只覆盖传感器路径）
-        playContainer?.setPreviewMode(!isFullBox())
+        applyPreviewModeForCurrentState()
         playContainer?.uiState()?.updateIsPortrait(
             newConfig.orientation == Configuration.ORIENTATION_PORTRAIT,
         )
@@ -413,7 +425,7 @@ class DetailActivity : BaseActivity(), PageHost {
         if (!vm.rotating.value) return
         vm.settleRotation()
         // 旋转落定后按真实全屏状态刷新 previewMode，避免手势层停留在错误状态
-        playContainer?.setPreviewMode(!isFullBox())
+        applyPreviewModeForCurrentState()
         syncFullBoxSideEffects()
     }
 
@@ -430,7 +442,7 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     private fun syncFullBoxSideEffects() {
-        playContainer?.setPreviewMode(!isFullBox())
+        applyPreviewModeForCurrentState()
     }
 
     fun startDetailFallbackAfterLinesExhausted(): Boolean = vm.startFallbackAfterLinesExhausted()
