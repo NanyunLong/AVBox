@@ -297,7 +297,7 @@ object OfflineStore {
             // addUri 永远返回 null，那段轮询/暂停/恢复逻辑从未生效还干扰状态。
             d.run(source.key)
         }
-        }
+    }
     }
 
     private suspend fun downloadHls(d: SegmentedDownloader, task: DownloadTask, hls: HlsDownloader) {
