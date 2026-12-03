@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.api.AppBootstrap
 import com.github.avbox.osc.ui.base.BaseActivity
 import com.github.avbox.osc.ui.page.RecordsPage
