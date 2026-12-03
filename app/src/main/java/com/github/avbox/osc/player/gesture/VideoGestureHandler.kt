@@ -149,8 +149,9 @@ class VideoGestureHandler(
             return if (s.canChangePosition) Mode.SEEK else Mode.NONE
         }
         if (s.fromTopBand) return Mode.NONE
-        // 只有详情页内嵌小窗才禁手势；竖屏全屏与横屏全屏一视同仁
-        if (s.previewMode) return Mode.NONE
+        // 竖屏也启用手势：之前内嵌小窗（竖屏非全屏）previewMode=true 会禁掉垂直手势，
+        // 导致竖屏亮度/音量全部失效（横屏全屏 previewMode=false 正常）。
+        // 现在竖屏内嵌与全屏、横屏一视同仁，视频区上下滑即可调亮度/音量。
         if (s.verticalSlidingDisabled) return Mode.NONE
         return if (lastX >= s.screenWidth / 2f) Mode.VOLUME else Mode.BRIGHTNESS
     }
@@ -158,7 +159,7 @@ class VideoGestureHandler(
     fun maybeLongPress(): Boolean {
         val s = session ?: return false
         if (moved || longPressed) return false
-        if (s.locked || s.previewMode || s.paused) return false
+        if (s.locked || s.paused) return false
         if (!s.inPlayback) return false
         longPressed = true
         actions.onLongPressStart()

@@ -342,11 +342,6 @@ fun SettingsPage(
                         onDismissRequest = { showCardChannels = false },
                         title = { Text("办流量卡") },
                         text = { Text("请选择渠道，将跳转到浏览器打开") },
-                        dismissButton = {
-                            TextButton(onClick = { showCardChannels = false }) {
-                                Text(stringResource(R.string.common_cancel))
-                            }
-                        },
                         confirmButton = {
                             Row(
                                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
