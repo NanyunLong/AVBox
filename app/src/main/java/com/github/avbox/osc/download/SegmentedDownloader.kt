@@ -74,7 +74,12 @@ class SegmentedDownloader(
 
     suspend fun run(key: String) = withContext(Dispatchers.IO) {
         val task = tasks[key] ?: return@withContext
-        if (task.state == TaskState.DONE || task.state == TaskState.RUNNING) return@withContext
+        if (task.state == TaskState.DONE) return@withContext
+        // RUNNING 但 stops 里没有活跃标志 = 状态残留（上次进程被杀/异常没复位），
+        // 不是真在下载，放行重跑。只有真活跃（stops 有 key）才挡重复启动。
+        val active = stops.containsKey(key)
+        if (task.state == TaskState.RUNNING && active) return@withContext
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "run enter ${task.episodeName} state=${task.state} active=$active")
         val stop = AtomicBoolean(false)
         val cancel = AtomicBoolean(false)
         stops[key] = stop
