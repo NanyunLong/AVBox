@@ -238,6 +238,7 @@ internal class PlayerActionsDelegate(private val host: VideoPlayerController) : 
     }
 
     override fun onRotateClicked() {
+        com.github.avbox.osc.util.DiagLog.i("GEST", "onRotateClicked locked=${host.state.locked} previewMode=${host.state.previewMode} orientation=${host.resources.configuration.orientation}")
         if (host.state.locked) return
         val toPortrait =
             host.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT

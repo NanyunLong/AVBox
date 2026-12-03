@@ -81,7 +81,7 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
         lastAppliedVolume = Int.MIN_VALUE
         val view = host.playerView
         val paused = host.state.playState == PlayState.PAUSED
-        return VideoGestureSession(
+        val session = VideoGestureSession(
             inPlayback = host.isInPlaybackState(),
             canChangePosition = host.gestureCanChangePosition(),
             enableInNormal = host.gestureEnableInNormal(),
@@ -102,6 +102,12 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
             edge = isInBottomGestureBand(downY, height, bottomGestureBandPx(activity)),
             fromTopBand = downY < height * topBandFraction,
         )
+        com.github.avbox.osc.util.DiagLog.i(
+            "GEST",
+            "session inPlayback=${session.inPlayback} pipMode=${session.pipMode} previewMode=${session.previewMode} locked=${session.locked} " +
+                "verticalDisabled=${session.verticalSlidingDisabled} gestureEnabled=${session.gestureEnabled} fullScreen=${session.fullScreen}",
+        )
+        return session
     }
 
     override fun onSingleTap() {

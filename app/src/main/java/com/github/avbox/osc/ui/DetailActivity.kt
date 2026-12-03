@@ -558,10 +558,16 @@ class DetailActivity : BaseActivity(), PageHost {
         syncEpisodeAfterMusicPage()
         val container = playContainer ?: return
         com.github.avbox.osc.util.DiagLog.i("PIP", "onResume claimed=${container.hasClaimedPlayback()} owns=${container.ownsEngineContent()} active=${container.isPlaybackActive()} inPip=$isInPictureInPictureMode transition=$inPipTransition")
-        vm.applyPlaybackEntry(
-            DetailPlaybackEntry.MusicReturn,
-            resumable = container.hasClaimedPlayback() && !container.ownsEngineContent() && container.isPlaybackActive(),
-        )
+        // PiP 扩大回前台：引擎状态可能还没稳定，立即判定 resumable 会误判 → 走重新解析 → 重连。
+        // 延迟 350ms 等引擎稳定再判定。上轮误改回立即判定导致重连回潮，此延迟是实测有效的修复，保留。
+        window.decorView.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                vm.applyPlaybackEntry(
+                    DetailPlaybackEntry.MusicReturn,
+                    resumable = container.hasClaimedPlayback() && !container.ownsEngineContent() && container.isPlaybackActive(),
+                )
+            }
+        }, 350)
     }
 
     override fun onPause() {

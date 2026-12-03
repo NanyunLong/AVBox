@@ -521,6 +521,7 @@ class VideoPlayerController(
         // 改成值未变化即 no-op 后，重复调用不再重建，只有真正切换才动布局。
         if (state.previewMode == previewMode) return
         state.updatePreviewMode(previewMode)
+        com.github.avbox.osc.util.DiagLog.i("GEST", "setPreviewMode -> $previewMode")
         if (previewMode && state.controlsVisible) actions.hideBottom()
         uiHandler.removeCallbacks(lockHideRunnable)
         state.updateLockState(LockVisibility.GONE)
