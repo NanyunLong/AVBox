@@ -186,11 +186,11 @@ class SegmentedDownloader(
     private suspend fun download(key: String, task: DownloadTask, stop: AtomicBoolean, cancel: AtomicBoolean) {
         val dir = taskDir(key)
         dir.mkdirs()
-        // 总大小：优先用已保存的 task.totalBytes，避免 resume 时重新探测导致值变化。
-        // 值变化会让 planSegments 划分不同 → loadProgress 段数不匹配 → 无法续传（表现为进度条不动或从头下）。
-        // 只有第一次下载（totalBytes=-1）才探测，探测到后 mutate 保存，后续 resume 直接复用。
-        val total = if (task.totalBytes > 0) task.totalBytes else probeTotalBytes(task)
-        com.github.avbox.osc.util.DiagLog.i("CACHE", "probe ${task.episodeName} total=$total url=${task.url.take(70)}")
+        // 总大小 + Range 支持：用一次 Range: bytes=0-0 探测（下载第一步，比 HEAD 主动探测兼容性好）。
+        // 206 → 支持续传，Content-Range 斜杠后是真实总大小；200 → 不支持续传，Content-Length 是全量大小。
+        val (probedTotal, supportsRange) = probeServer(task)
+        val total = if (task.totalBytes > 0) task.totalBytes else probedTotal
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "probe ${task.episodeName} total=$total range=$supportsRange url=${task.url.take(70)}")
         mutate(key) { it.copy(totalBytes = total, doneBytes = 0L) }
         val dataFile = File(dir, DATA_NAME)
         val segments = planSegments(total)
@@ -286,10 +286,20 @@ class SegmentedDownloader(
         }
     }
 
-    private fun probeTotalBytes(task: DownloadTask): Long {
-        var total = HttpFetch.contentLength(task.url, task.headers)
-        if (total <= 0) total = HttpFetch.contentLengthByGet(task.url, task.headers)
-        return total
+    /**
+     * 探测总大小 + 是否支持 Range 断点续传。
+     * 用一次 Range: bytes=0-0 请求（本身就是下载的第一步），比 HEAD 主动探测兼容性好：
+     * 206 → 支持 Range，Content-Range 斜杠后是真实总大小；
+     * 200 → 不支持 Range，Content-Length 是全量大小（若有）。
+     */
+    private fun probeServer(task: DownloadTask): Pair<Long, Boolean> {
+        return runCatching {
+            HttpFetch.range(task.url, 0L, 0L, task.headers).use { resp ->
+                val total = resp.header("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull()
+                    ?: resp.header("Content-Length")?.toLongOrNull() ?: -1L
+                Pair(total, resp.code == 206)
+            }
+        }.getOrDefault(Pair(-1L, false))
     }
 
     private fun fetchSegment(
