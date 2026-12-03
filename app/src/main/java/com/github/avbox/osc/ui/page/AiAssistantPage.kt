@@ -268,12 +268,13 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
                             DiagLog.setEnabled(next)
                             diagEnabled = next
                         },
-                    ).forEach { (label, act) ->
+                    ).forEachIndexed { i, (label, act) ->
                     androidx.compose.material3.FilledTonalButton(
                         onClick = act,
-                        shape = RoundedCornerShape(20.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) { Text(label, style = MaterialTheme.typography.labelLarge) }
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    ) { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                 }
             }
         }

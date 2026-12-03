@@ -528,8 +528,11 @@ class DetailActivity : BaseActivity(), PageHost {
             playContainer?.touchBlocked = false
             // 按当前真实全屏状态恢复 previewMode。退出 PiP 时 vm.fullScreen
             // 仍为 true（全屏播放中），此时不能置回 preview 模式，否则竖屏手势全部失效。
-            // 先直接设一次（绕过冻结 guard），再延迟到状态稳定后再设一次，最后解冻。
+            // 直接设一次并立即解冻：解冻后紧随的 onConfigurationChanged 才能按新状态刷新。
+            // 若保持冻结到延迟结束，期间方向变化导致 isFullBox() 变了却没被应用，
+            // previewMode 停留在错误值 → 手势判定读旧状态 → 扩大回来手势失效。
             playContainer?.setPreviewMode(!isFullBox())
+            inPipTransition = false
             playContainer?.uiState()?.updateControlsVisible(false)
             playContainer?.uiState()?.updateTopLeftVisible(true)
             playContainer?.uiState()?.updateTopRightVisible(true)
@@ -537,13 +540,6 @@ class DetailActivity : BaseActivity(), PageHost {
             playContainer?.danmuLoadController?.setOverlayHidden(false)
             // 清除画中画通知，不再重建，避免通知残留
             runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
-            // 状态稳定后再设一次 previewMode，解冻（onConfigurationChanged 随后恢复正常行为）
-            window.decorView.postDelayed({
-                if (!isFinishing && !isDestroyed) {
-                    playContainer?.setPreviewMode(!isFullBox())
-                    inPipTransition = false
-                }
-            }, 350)
             return
         }
         // 仅画中画期间同步播放状态到系统媒体通知（由 PlaybackService 统一展示，
@@ -558,16 +554,11 @@ class DetailActivity : BaseActivity(), PageHost {
         syncEpisodeAfterMusicPage()
         val container = playContainer ?: return
         com.github.avbox.osc.util.DiagLog.i("PIP", "onResume claimed=${container.hasClaimedPlayback()} owns=${container.ownsEngineContent()} active=${container.isPlaybackActive()} inPip=$isInPictureInPictureMode transition=$inPipTransition")
-        // PiP 扩大回前台：引擎状态可能还没稳定，立即判定 resumable 会误判 → 走重新解析 → 重连。
-        // 延迟 350ms（与 PiP 退出解冻同步）等引擎稳定再判定，避免偶发重连。
-        window.decorView.postDelayed({
-            if (!isFinishing && !isDestroyed) {
-                vm.applyPlaybackEntry(
-                    DetailPlaybackEntry.MusicReturn,
-                    resumable = container.hasClaimedPlayback() && !container.ownsEngineContent() && container.isPlaybackActive(),
-                )
-            }
-        }, 350)
+        vm.applyPlaybackEntry(
+            DetailPlaybackEntry.MusicReturn,
+            resumable = container.hasClaimedPlayback() && !container.ownsEngineContent() && container.isPlaybackActive(),
+        )
+    }
     }
 
     override fun onPause() {
