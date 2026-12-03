@@ -150,9 +150,18 @@ private fun MainContent() {
         }
     }
 
-    // 返回键：不在首页时先回首页，再按一次才退出应用
-    BackHandler(enabled = pagerState.targetPage != 0) {
-        scope.launch { pagerState.animateScrollToPage(0) }
+    // 返回键：不在首页时先回首页，在首页时双击退出应用
+    // 注意：Compose BackHandler 后注册的先消费，两个 handler 会互相压制，必须合并成一个
+    BackHandler {
+        if (pagerState.targetPage != 0) {
+            scope.launch { pagerState.animateScrollToPage(0) }
+        } else if (homeViewModel.onBackPressedOnce()) {
+            ActivityStack.getInstance().finishAllActivity()
+            ControlManager.get().stopServer()
+            (context as? Activity)?.finishAffinity()
+        } else {
+            Toast.makeText(context, context.getString(R.string.toast_press_again_to_exit), Toast.LENGTH_SHORT).show()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -177,16 +186,7 @@ private fun MainContent() {
         pagerState.scrollBy(1f)
         pagerState.scrollBy(-1f)
     }
-
-    BackHandler {
-        if (homeViewModel.onBackPressedOnce()) {
-            ActivityStack.getInstance().finishAllActivity()
-            ControlManager.get().stopServer()
-            (context as? Activity)?.finishAffinity()
-        } else {
-            Toast.makeText(context, context.getString(R.string.toast_press_again_to_exit), Toast.LENGTH_SHORT).show()
-        }
-    }
+}
 
     val sheetHost = remember { SheetHostState() }
     val navConfig = UiSettingsState.config

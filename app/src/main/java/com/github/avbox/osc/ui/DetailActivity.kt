@@ -458,6 +458,9 @@ class DetailActivity : BaseActivity(), PageHost {
             container.uiState().updateLockState(
                 com.github.avbox.osc.player.state.LockVisibility.GONE,
             )
+            // 弹幕是独立原生 View（playerFrame 内），不随 Compose 控件层隐藏，
+            // 进 PiP 时通过 DanmuLoadController.setOverlayHidden 隐藏，退出时恢复
+            container.danmuLoadController?.setOverlayHidden(true)
         }
         runCatching {
             setPictureInPictureParams(
@@ -494,6 +497,8 @@ class DetailActivity : BaseActivity(), PageHost {
             playContainer?.uiState()?.updateControlsVisible(false)
             playContainer?.uiState()?.updateTopLeftVisible(true)
             playContainer?.uiState()?.updateTopRightVisible(true)
+            // 恢复弹幕显示（进 PiP 时被隐藏）
+            playContainer?.danmuLoadController?.setOverlayHidden(false)
             playContainer?.hostResume()
             // 退出 PiP：清除画中画通知，不再重建，避免通知残留
             runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }

@@ -36,11 +36,20 @@ object AiAssistant {
         while (history.size > 16) history.removeAt(0)
     }
 
+    // 项目知识缓存：一次成功拉取后不再重复请求 GitHub，
+    // 否则每轮对话都拉 README 网络慢/失败导致超时 → 「AI 暂时不可用」
+    @Volatile
+    private var projectCache: String? = null
+    private const val PROJECT_CACHE_MS = 10 * 60 * 1000L
+    private var projectCacheAt = 0L
+
     /**
      * 向助手提问，返回回答。
      */
     suspend fun ask(context: Context, question: String): String? {
         if (!AiClient.isReady()) return null
+        // 当前问题立即入历史（页面成功后才 addAssistant，失败不污染历史）
+        addUser(question)
         val doc = loadDoc(context)
         val project = loadProjectKnowledge(context)
         val system = buildString {
@@ -61,10 +70,11 @@ object AiAssistant {
             append(project.take(7000))
         }
         val messages = ArrayList<Message>()
-        messages.addAll(history.takeLast(8))
+        messages.addAll(history.dropLast(1).takeLast(8))
         messages.add(Message("user", question))
         val reply = AiClient.chatWithHistory(messages, system, 700)
         AppLog.i("AiAssistant reply=${reply?.take(50)}")
+        if (reply != null) addAssistant(reply)
         return reply
     }
 
@@ -97,18 +107,30 @@ object AiAssistant {
     }
 
     private suspend fun loadProjectKnowledge(context: Context): String = withContext(Dispatchers.IO) {
+        // 缓存命中（10 分钟内）直接返回，失败时也返回上次成功的缓存
+        val now = System.currentTimeMillis()
+        projectCache?.let { cached ->
+            if (now - projectCacheAt < PROJECT_CACHE_MS) return@withContext cached
+        }
         // 从 GitHub 拉取仓库 README 和 SKILL.md，让 AI 理解项目但不外泄技术细节
         val base = "https://raw.githubusercontent.com/ShanguiL/AVBox/main/"
         val files = listOf("README.md", "skill/SKILL.md", "skill/avbox-mobile-ui-spec.md")
         val sb = StringBuilder()
+        var anyOk = false
         for (f in files) {
             try {
                 val url = base + f
                 val text = java.net.URL(url).readText()
                 sb.append("\n=== ").append(f).append(" ===\n").append(text.take(3000))
+                anyOk = true
             } catch (_: Exception) {}
         }
-        sb.toString()
+        if (anyOk || sb.isNotEmpty()) {
+            projectCache = sb.toString()
+            projectCacheAt = now
+        }
+        // 全部失败：退回缓存（哪怕过期）；首次且全失败则空
+        projectCache ?: sb.toString()
     }
 
     private val DEFAULT_DOC = """

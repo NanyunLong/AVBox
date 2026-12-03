@@ -138,26 +138,29 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
         items.add(ChatItem(true, q.ifEmpty { "[图片]" } + if (imageUri != null) " 📷" else ""))
         busy = true
         scope.launch {
-            val answer = if (imageUri != null) {
-                val base64 = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(imageUri)?.use { input ->
-                            val bytes = input.readBytes()
-                            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                        }
-                    }.getOrNull()
+            val answer = try {
+                if (imageUri != null) {
+                    val base64 = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.openInputStream(imageUri)?.use { input ->
+                                val bytes = input.readBytes()
+                                android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                            }
+                        }.getOrNull()
+                    }
+                    if (base64 != null) {
+                        runCatching { AiAssistant.askWithImage(context, q.ifEmpty { "这张截图里是什么界面？怎么操作？" }, base64) }.getOrNull()
+                    } else null
+                } else {
+                    runCatching { AiAssistant.ask(context, q) }.getOrNull()
                 }
-                if (base64 != null) {
-                    runCatching { AiAssistant.askWithImage(context, q.ifEmpty { "这张截图里是什么界面？怎么操作？" }, base64) }.getOrNull()
-                } else null
-            } else {
-                runCatching { AiAssistant.ask(context, q) }.getOrNull()
+            } finally {
+                busy = false
             }
-            busy = false
             val text = answer?.takeIf { it.isNotBlank() }
                 ?: "AI 暂时不可用，请检查「设置 → AI 辅助」里的接口地址、Key 和模型是否支持。"
             items.add(ChatItem(false, text))
-            if (answer != null) AiAssistant.addAssistant(text)
+            // 注意：回复历史已在 AiAssistant.ask 内部 addAssistant，这里不再重复添加
         }
     }
     val send: () -> Unit = { sendQuestion() }

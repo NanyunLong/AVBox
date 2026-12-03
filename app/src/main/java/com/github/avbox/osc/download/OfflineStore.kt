@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 data class OfflineEpisode(
     val key: String,
@@ -29,6 +30,10 @@ object OfflineStore {
     private const val ROOT = "offline"
     private const val INDEX_FILE = "index.json"
     private const val TASKS_FILE = "tasks.json"
+
+    // aria2 gid 记录：暂停后恢复时复用同一个任务实现断点续传，
+    // 否则每次 resume 都会 addUri 从头下载
+    private val aria2Gid = ConcurrentHashMap<String, String>()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
@@ -289,13 +294,36 @@ object OfflineStore {
                     HttpFetch.contentLengthByGet(source.url, source.headers)
                 if (len > 512 * 1024) d.setExternalTotalPreserveDone(source.key, len)
             }
-            // 优先用 aria2 多连接下载直链
-            val gid = Aria2Rpc.addUri(source.url, source.headers, File(rootDir(), source.key).apply { mkdirs() }.absolutePath, source.fileName)
+            // 优先用 aria2 多连接下载直链。恢复时复用暂停前的 gid（unpause 续传），
+            // 否则每次暂停/继续都会重新 addUri 从头下载。
+            val existingGid = aria2Gid[source.key]
+            var gid: String? = existingGid
+            if (gid != null) {
+                val st = Aria2Rpc.tellStatus(gid)
+                val stStatus = st?.optString("status", "")
+                if (st == null || stStatus == "removed" || stStatus == "error") {
+                    // 任务在 aria2 里已不存在，清除记录重新添加
+                    aria2Gid.remove(source.key)
+                    gid = null
+                }
+            }
+            if (gid == null) {
+                val newGid = Aria2Rpc.addUri(
+                    source.url, source.headers,
+                    File(rootDir(), source.key).apply { mkdirs() }.absolutePath,
+                    source.fileName,
+                )
+                if (newGid != null) aria2Gid[source.key] = newGid
+                gid = newGid
+            } else {
+                // 复用旧任务：若在 aria2 内处于 paused，先恢复
+                Aria2Rpc.unpause(gid)
+            }
             var toldPause = false
             if (gid != null) {
                 com.github.avbox.osc.util.DiagLog.i("ARIA2", "gid=$gid url=${source.url.take(60)}")
                 while (true) {
-                    if (d.isCanceled(source.key)) { Aria2Rpc.remove(gid); break }
+                    if (d.isCanceled(source.key)) { Aria2Rpc.remove(gid); aria2Gid.remove(source.key); break }
                     // 暂停：通知 aria2 暂停并记录，恢复时 unpause
                     val stopped = d.isStopped(source.key)
                     if (stopped && !toldPause) { Aria2Rpc.pause(gid); toldPause = true }
@@ -343,8 +371,8 @@ object OfflineStore {
         try {
             com.github.avbox.osc.util.DiagLog.i("CACHE", "hls parse start ${task.episodeName}")
             val playlist = hls.parse(task.url)
-            // 视频总大小：先分片采样，失败按时长/码率估算，确保开始下载前就有总量
-            val estimate = hls.probeVideoTotalBytes(playlist, "")
+            // 视频总大小：分片采样 + 时长码率估算，开始下载前就显示总量
+            val estimate = hls.probeVideoTotalBytes(playlist)
             if (estimate > 0) d.setExternalTotal(task.key, estimate)
             com.github.avbox.osc.util.DiagLog.i("CACHE", "hls segments=${playlist.segments.size} total=$estimate")
             hls.download(
@@ -402,6 +430,7 @@ object OfflineStore {
 
     /** 彻底删除：任务、目录、索引三处同时清掉。 */
     fun deleteOffline(key: String) {
+        aria2Gid.remove(key)
         requireDownloader().cancel(key)
         _episodes.value = _episodes.value.filterNot { it.key == key }
         writeIndex(_episodes.value)

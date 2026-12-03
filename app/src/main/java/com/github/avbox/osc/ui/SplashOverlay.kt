@@ -79,12 +79,21 @@ fun SplashOverlay(onFinished: () -> Unit) {
                             val vw = mp.videoWidth.toFloat()
                             val vh = mp.videoHeight.toFloat()
                             if (vw > 0 && vh > 0) {
-                                val screenW = ctx.resources.displayMetrics.widthPixels.toFloat()
-                                val screenH = ctx.resources.displayMetrics.heightPixels.toFloat()
-                                val scale = maxOf(screenW / vw, screenH / vh)
-                                layoutParams = layoutParams.apply {
-                                    width = (vw * scale).toInt()
-                                    height = (vh * scale).toInt()
+                                post {
+                                    val parent = parent as? android.view.ViewGroup ?: return@post
+                                    val screenW = parent.width.toFloat()
+                                    val screenH = parent.height.toFloat()
+                                    if (screenW <= 0 || screenH <= 0) return@post
+                                    // cover 铺满：取较大缩放比（视频铺满，多余部分裁掉）
+                                    val scale = maxOf(screenW / vw, screenH / vh)
+                                    layoutParams = layoutParams.apply {
+                                        width = (vw * scale).toInt()
+                                        height = (vh * scale).toInt()
+                                    }
+                                    // FrameLayout 中居中显示（默认 gravity top-left，会偏）
+                                    (layoutParams as? android.widget.FrameLayout.LayoutParams)?.gravity =
+                                        android.view.Gravity.CENTER
+                                    requestLayout()
                                 }
                             }
                             start()

@@ -131,7 +131,12 @@ object DownloadNotifier {
                 context, 0,
                 Intent(context, MainActivity::class.java).apply {
                     putExtra("target", "offline")
-                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    // NEW_TASK：通知点击时 App 可能已在运行或已被杀，都能正确落到 MainActivity
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                    )
                 },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )

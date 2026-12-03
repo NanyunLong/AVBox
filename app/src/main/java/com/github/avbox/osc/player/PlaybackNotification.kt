@@ -26,13 +26,14 @@ object PlaybackNotification {
             channel(context)
             // 点击直达播放页：不绕 MainActivity。播放页是 singleTop，
             // 已在栈顶时复用实例（onNewIntent），不在时新建并带 id/sourceKey/title。
+            // 不用 CLEAR_TOP：那会把栈上所有页面清掉，只留播放页，破坏返回栈。
             val lastVod = com.github.avbox.osc.ui.DetailActivity.lastVodInfo
             val tapIntent = if (lastVod != null) {
                 Intent(context, com.github.avbox.osc.ui.DetailActivity::class.java).apply {
                     putExtra("id", lastVod.id)
                     putExtra("sourceKey", lastVod.sourceKey)
                     putExtra("title", lastVod.name)
-                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 }
             } else {
                 // 兜底：没播放过任何影片时回主界面
@@ -86,6 +87,12 @@ object PlaybackNotification {
 class PlaybackNotificationReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == "taobox.playback.close") {
+            // 真正停掉后台播放：释放整个播放引擎（含画面、声音、服务）
+            runCatching {
+                com.github.avbox.osc.player.PlaybackService.peek()?.release()
+            }.onFailure {
+                com.github.avbox.osc.util.AppLog.e("PlaybackNotification", it)
+            }
             PlaybackNotification.clear(context)
         }
     }
