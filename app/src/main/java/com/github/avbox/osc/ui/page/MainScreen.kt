@@ -150,6 +150,11 @@ private fun MainContent() {
         }
     }
 
+    // 返回键：不在首页时先回首页，再按一次才退出应用
+    BackHandler(enabled = pagerState.targetPage != 0) {
+        scope.launch { pagerState.animateScrollToPage(0) }
+    }
+
     LaunchedEffect(Unit) {
         if (homeViewModel.defaultLiveLaunched) return@LaunchedEffect
         AppBootstrap.state.collect { boot ->

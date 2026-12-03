@@ -66,11 +66,12 @@ class HlsDownloader(private val headers: Map<String, String>) {
         return HlsPlaylist(segments, variants, keyLine)
     }
 
-    /** 预估总字节数：按分片逐个 HEAD 求和，失败的分片按平均值估算。 */
+    /** 预估总字节数：分片逐个探测（前 5 个采样），失败按已测平均估算。 */
     fun estimateTotalBytes(playlist: HlsPlaylist): Long {
+        val samples = playlist.segments.take(5)
         var sum = 0L
         var counted = 0
-        for (seg in playlist.segments.take(5)) {
+        for (seg in samples) {
             val len = HttpFetch.contentLength(seg.url, headers)
             if (len > 0) {
                 sum += len
@@ -80,6 +81,21 @@ class HlsDownloader(private val headers: Map<String, String>) {
         if (counted == 0) return -1L
         val avg = sum / counted
         return avg * playlist.segments.size
+    }
+
+    /** 探测整个视频的总大小：优先分片实测，失败用播放列表时长估算。 */
+    fun probeVideoTotalBytes(playlist: HlsPlaylist, playlistText: String): Long {
+        // 1) 分片采样
+        val sampled = estimateTotalBytes(playlist)
+        if (sampled > 0) return sampled
+        // 2) 用 #EXTINF 总时长 × 常见码率估算（1.2 Mbps 起，按分片数放大）
+        val totalDurationSec = playlist.segments.size *
+            (Regex("#EXTINF:([0-9.]+)").findAll(playlistText)
+                .map { it.groupValues[1].toDoubleOrNull() ?: 0.0 }
+                .average().takeIf { it > 0 } ?: 6.0)
+        val bitrateBps = playlist.variants.maxByOrNull { it.bandwidth }?.bandwidth?.takeIf { it > 0 } ?: 1_500_000L
+        val est = (totalDurationSec * bitrateBps / 8).toLong()
+        return if (est > 0) est else -1L
     }
 
     fun download(playlist: HlsPlaylist, target: File, onProgress: (Long) -> Unit, isCanceled: () -> Boolean) {

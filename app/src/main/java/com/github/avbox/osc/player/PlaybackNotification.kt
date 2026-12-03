@@ -24,13 +24,22 @@ object PlaybackNotification {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !mgr.areNotificationsEnabled()) return
 
             channel(context)
-            val content = PendingIntent.getActivity(
-                context, 0,
-                // 点通知回前台播放页：先到 MainActivity，再由 lastVodInfo 重建 DetailActivity
-                Intent(context, com.github.avbox.osc.ui.MainActivity::class.java).apply {
-                    putExtra("target", "play")
+            // 点击直达播放页：不绕 MainActivity。播放页是 singleTop，
+            // 已在栈顶时复用实例（onNewIntent），不在时新建并带 id/sourceKey/title。
+            val lastVod = com.github.avbox.osc.ui.DetailActivity.lastVodInfo
+            val tapIntent = if (lastVod != null) {
+                Intent(context, com.github.avbox.osc.ui.DetailActivity::class.java).apply {
+                    putExtra("id", lastVod.id)
+                    putExtra("sourceKey", lastVod.sourceKey)
+                    putExtra("title", lastVod.name)
                     addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                },
+                }
+            } else {
+                // 兜底：没播放过任何影片时回主界面
+                Intent(context, com.github.avbox.osc.ui.MainActivity::class.java)
+            }
+            val content = PendingIntent.getActivity(
+                context, 0, tapIntent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val close = PendingIntent.getBroadcast(

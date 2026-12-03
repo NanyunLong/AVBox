@@ -204,6 +204,8 @@ fun PlayerNetSpeedCenter(state: PlayerUiState) {
 @Composable
 fun PlayerSideButtons(state: PlayerUiState, actions: PlayerActions, iconBox: Dp) {
     if (state.lockState == LockVisibility.GONE) return
+    // 画中画小窗不显示旋转/锁定侧键，避免竖屏进 PiP 时控件卡在小窗里
+    if (state.pipMode) return
     val shown = state.lockState == LockVisibility.SHOWN
     val edge = playerEdgePadding()
     val iconSize = iconBox * ICON_TO_BOX_RATIO

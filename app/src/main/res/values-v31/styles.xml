@@ -2,7 +2,7 @@
 <resources>
     <style name="AppTheme.Splash" parent="AppTheme.NoActionBar">
         <item name="android:windowSplashScreenBackground">@color/window_background</item>
-        <!-- 启动图改由 SplashOverlay 自定义画面承担，系统图标不再叠加显示 -->
-        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <!-- 默认启动图：用户原图 -->
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_tao</item>
     </style>
 </resources>

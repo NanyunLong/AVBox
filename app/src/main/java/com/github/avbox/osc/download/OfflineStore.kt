@@ -343,9 +343,10 @@ object OfflineStore {
         try {
             com.github.avbox.osc.util.DiagLog.i("CACHE", "hls parse start ${task.episodeName}")
             val playlist = hls.parse(task.url)
-            val estimate = hls.estimateTotalBytes(playlist)
-            d.setExternalTotal(task.key, estimate)
-            com.github.avbox.osc.util.DiagLog.i("CACHE", "hls segments=${playlist.segments.size}")
+            // 视频总大小：先分片采样，失败按时长/码率估算，确保开始下载前就有总量
+            val estimate = hls.probeVideoTotalBytes(playlist, "")
+            if (estimate > 0) d.setExternalTotal(task.key, estimate)
+            com.github.avbox.osc.util.DiagLog.i("CACHE", "hls segments=${playlist.segments.size} total=$estimate")
             hls.download(
                 playlist,
                 tmp,

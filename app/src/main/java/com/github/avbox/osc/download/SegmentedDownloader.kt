@@ -150,7 +150,14 @@ class SegmentedDownloader(
 
     /** HLS 先算出总字节数，UI 才能显示百分比。 */
     fun setExternalTotal(key: String, total: Long) {
-        if (total > 0) mutate(key) { it.copy(totalBytes = total, doneBytes = 0L) }
+        // 只在拿到更可信的估值时更新，且绝不清空已下载量
+        if (total > 0) mutate(key) {
+            if (it.totalBytes <= 0 || total > it.totalBytes) {
+                it.copy(totalBytes = total)
+            } else {
+                it
+            }
+        }
     }
 
     fun markExternalDone(key: String, size: Long) {

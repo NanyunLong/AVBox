@@ -453,6 +453,11 @@ class DetailActivity : BaseActivity(), PageHost {
             container.uiState().updateControlsVisible(false)
             container.uiState().updateTopLeftVisible(false)
             container.uiState().updateTopRightVisible(false)
+            // 竖屏全屏时旋转/锁定侧键可能处于 SHOWN：一并收掉，
+            // 否则进 PiP 后它们会冻结在小窗画面里
+            container.uiState().updateLockState(
+                com.github.avbox.osc.player.state.LockVisibility.GONE,
+            )
         }
         runCatching {
             setPictureInPictureParams(
