@@ -381,6 +381,30 @@ object HttpClients {
     @Volatile
     internal var noRedirectClient: OkHttpClient? = null
 
+    @Volatile
+    private var downloadClientInternal: OkHttpClient? = null
+
+    /**
+     * 下载专用 client：长读超时（大文件单分片可能长时间无新数据），
+     * 复用 defaultClient 的连接池/线程池/DNS，避免额外开销。
+     * FmDownload 分片并发会同时开多条连接，调高 per-host 上限。
+     */
+    @JvmStatic
+    @Synchronized
+    fun downloadClient(): OkHttpClient {
+        downloadClientInternal?.let { return it }
+        val base = defaultClient
+        val builder = if (base != null) base.newBuilder() else OkHttpClient.Builder()
+        builder.readTimeout(60, TimeUnit.SECONDS)
+        builder.writeTimeout(60, TimeUnit.SECONDS)
+        builder.connectTimeout(20, TimeUnit.SECONDS)
+        builder.retryOnConnectionFailure(true)
+        val client = builder.build()
+        client.dispatcher.maxRequestsPerHost = 16
+        downloadClientInternal = client
+        return client
+    }
+
     @JvmStatic
     fun itvClient(): OkHttpClient? {
         return ItvClient

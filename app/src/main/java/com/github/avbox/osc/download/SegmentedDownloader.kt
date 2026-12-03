@@ -2,6 +2,7 @@ package com.github.avbox.osc.download
 
 import com.github.avbox.osc.util.AppLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -184,93 +185,56 @@ class SegmentedDownloader(
     fun remove(key: String) = cancel(key)
 
     private suspend fun download(key: String, task: DownloadTask, stop: AtomicBoolean, cancel: AtomicBoolean) {
+        // 直链下载整份委托给 FongMi 的 FmDownload（久经考验：探测合并进首个请求、并发分片、
+        // If-Range/ETag 校验、断点续传、Range 不支持时降级顺序下载）。速度与探测准度对齐 EasyBox。
+        mutate(key) { it.copy(state = TaskState.RUNNING, error = null) }
         val dir = taskDir(key)
         dir.mkdirs()
-        val dataFile = File(dir, DATA_NAME)
-        val stateFile = File(dir, PROGRESS_NAME)
-        // 多线程分片 + Range 续传（保住下载速度），但根治旧实现的病根：
-        // 段边界完全由 effectiveTotal 决定性推导（planSegments 纯函数），每次重跑结果一致；
-        // 进度文件每个段单独记 done，loadProgress 按「有效 total 重算的段数」裁剪，
-        // total 抖动不再导致段索引错位；total 只增不减，避免已知总量被分片响应覆盖变小。
-        val raf = RandomAccessFile(dataFile, "rw")
-        var baseDone = 0L
-        var lastPublish = 0L
-        var lastPublishTs = 0L
+        val target = File(dir, task.fileName)
+        val signal = android.os.CancellationSignal()
+        // 监视 stop/cancel：置位即取消 FmDownload（它会保存分片元数据，下次续传）
+        val watcher = kotlinx.coroutines.launch(Dispatchers.IO) {
+            while (isActive && !stop.get() && !cancel.get()) {
+                Thread.sleep(200)
+            }
+            if (stop.get() || cancel.get()) signal.cancel()
+        }
         try {
-            val initial = tasks[key] ?: return
-            // total 未知先尝试多级探测（EasyBox 能探到说明探测做对了就能拿到大小）：
-            // 探到 → 按线程平分（百分比 + 续传）；探不到 → 固定块多线程（只下载量+网速，仍多线程）。
-            var effectiveTotal = if (initial.totalBytes > 0) initial.totalBytes else -1L
-            if (effectiveTotal <= 0) {
-                val (probed, _) = probeServer(task)
-                if (probed > 0) effectiveTotal = probed
-            }
-            if (effectiveTotal <= 0) {
-                downloadUnknownTotal(key, task, dataFile, stateFile, stop, cancel)
-                return
-            }
-            val segments = planSegments(effectiveTotal)
-            val segCount = segments.size
-            val doneMap = loadProgress(stateFile, segCount)
-            baseDone = doneMap.values.sum()
-            val lock = Any()
-            mutate(key) { it.copy(totalBytes = effectiveTotal, doneBytes = baseDone) }
-            if (effectiveTotal > 0) raf.setLength(effectiveTotal)
-
-            val jobs = segments.mapIndexed { idx, seg ->
-                val already = doneMap[idx] ?: 0L
-                if (already >= seg.end - seg.start + 1) null
-                else Thread {
-                    runCatching {
-                        fetchSegment(task, seg, already, raf, stop, cancel) { delta ->
-                            synchronized(lock) {
-                                baseDone += delta
-                                if (baseDone - lastPublish > 1_048_576L ||
-                                    System.currentTimeMillis() - lastPublishTs > 500
-                                ) {
-                                    lastPublish = baseDone
-                                    lastPublishTs = System.currentTimeMillis()
-                                    mutate(key) { it.copy(doneBytes = baseDone) }
-                                }
-                            }
-                        }
-                        if (!stop.get() && !cancel.get()) {
-                            synchronized(lock) {
-                                doneMap[idx] = seg.end - seg.start + 1
-                                saveProgress(stateFile, doneMap)
-                            }
-                        }
-                    }.onFailure { if (!stop.get() && !cancel.get()) throw it }
-                }.apply { isDaemon = true }
-            }.filterNotNull()
-
-            jobs.forEach { it.start() }
-            var lastBytes = baseDone
-            var lastTs = System.currentTimeMillis()
-            while (jobs.any { it.isAlive }) {
-                Thread.sleep(400)
-                val now = System.currentTimeMillis()
-                val cur = synchronized(lock) { baseDone }
-                if (now - lastTs >= 1000) {
-                    val bps = ((cur - lastBytes) * 1000.0 / (now - lastTs)).toLong()
-                    mutate(key) { it.copy(speedBps = bps) }
-                    lastBytes = cur
-                    lastTs = now
-                }
-                if (stop.get() || cancel.get()) {
-                    jobs.forEach { it.interrupt() }
-                    break
+            val dl = FmDownload(task.url, target)
+            dl.threads(threadCount)
+            dl.headers(task.headers)
+            val ok = withContext(Dispatchers.IO) {
+                dl.get(signal) { total, bytes, speed ->
+                    mutate(key) {
+                        it.copy(
+                            totalBytes = if (total > 0) total else it.totalBytes,
+                            doneBytes = bytes,
+                            speedBps = speed,
+                        )
+                    }
                 }
             }
-            jobs.forEach { it.join(3000) }
-            synchronized(lock) { saveProgress(stateFile, doneMap) }
-            if (stop.get() || cancel.get()) return
-            if (effectiveTotal > 0 && dataFile.length() != effectiveTotal) {
-                throw IllegalStateException("size mismatch ${dataFile.length()} != $effectiveTotal")
+            watcher.cancel()
+            if (cancel.get()) {
+                mutate(key) { it.copy(state = TaskState.CANCELED) }
+            } else if (stop.get()) {
+                mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+            } else if (ok != null && ok.exists()) {
+                mutate(key) { it.copy(state = TaskState.DONE, doneBytes = ok.length(), totalBytes = ok.length(), speedBps = 0) }
+                File(dir, COMPLETE_FLAG).writeText(task.url)
+            } else {
+                mutate(key) { it.copy(state = TaskState.FAILED, error = "download produced no file") }
             }
-            renameToFinal(dir, task)
-        } finally {
-            runCatching { raf.close() }
+        } catch (t: Throwable) {
+            watcher.cancel()
+            AppLog.e("FmDownload", t)
+            if (cancel.get()) {
+                mutate(key) { it.copy(state = TaskState.CANCELED) }
+            } else if (stop.get() || t is kotlinx.coroutines.CancellationException) {
+                mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+            } else {
+                mutate(key) { it.copy(state = TaskState.FAILED, error = t.message ?: t.javaClass.simpleName) }
+            }
         }
     }
 
