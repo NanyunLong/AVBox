@@ -186,25 +186,33 @@ class SegmentedDownloader(
     private suspend fun download(key: String, task: DownloadTask, stop: AtomicBoolean, cancel: AtomicBoolean) {
         val dir = taskDir(key)
         dir.mkdirs()
-        // 总大小 + Range 支持：用一次 Range: bytes=0-0 探测（下载第一步，比 HEAD 主动探测兼容性好）。
-        // 206 → 支持续传，Content-Range 斜杠后是真实总大小；200 → 不支持续传，Content-Length 是全量大小。
-        val (probedTotal, supportsRange) = probeServer(task)
-        val total = if (task.totalBytes > 0) task.totalBytes else probedTotal
-        com.github.avbox.osc.util.DiagLog.i("CACHE", "probe ${task.episodeName} total=$total range=$supportsRange url=${task.url.take(70)}")
-        mutate(key) { it.copy(totalBytes = total, doneBytes = 0L) }
         val dataFile = File(dir, DATA_NAME)
-        val segments = planSegments(total)
-        val raf = RandomAccessFile(dataFile, "rw")
         val stateFile = File(dir, PROGRESS_NAME)
-        val doneMap = loadProgress(stateFile, segments.size)
-        val lock = Any()
-        var baseDone = doneMap.values.sum()
+        // 多线程分片 + Range 续传（保住下载速度），但根治旧实现的病根：
+        // 段边界完全由 effectiveTotal 决定性推导（planSegments 纯函数），每次重跑结果一致；
+        // 进度文件每个段单独记 done，loadProgress 按「有效 total 重算的段数」裁剪，
+        // total 抖动不再导致段索引错位；total 只增不减，避免已知总量被分片响应覆盖变小。
+        val raf = RandomAccessFile(dataFile, "rw")
+        var baseDone = 0L
         var lastPublish = 0L
         var lastPublishTs = 0L
-        mutate(key) { it.copy(doneBytes = baseDone) }
-
         try {
-            if (total > 0) raf.setLength(total)
+            val initial = tasks[key] ?: return
+            // total 未知时先探测一次：拿不到 total 就只能单段（fetchWhole）退化单线程，
+            // 拿到才能多线程分片提速。total 已知（HLS 估算/恢复）则跳过探测直接用。
+            var effectiveTotal = if (initial.totalBytes > 0) initial.totalBytes else -1L
+            if (effectiveTotal <= 0) {
+                val (probed, _) = probeServer(task)
+                if (probed > 0) effectiveTotal = probed
+            }
+            val segments = planSegments(effectiveTotal)
+            val segCount = segments.size
+            val doneMap = loadProgress(stateFile, segCount)
+            baseDone = doneMap.values.sum()
+            val lock = Any()
+            mutate(key) { it.copy(totalBytes = effectiveTotal, doneBytes = baseDone) }
+            if (effectiveTotal > 0) raf.setLength(effectiveTotal)
+
             val jobs = segments.mapIndexed { idx, seg ->
                 val already = doneMap[idx] ?: 0L
                 if (already >= seg.end - seg.start + 1) null
@@ -213,7 +221,6 @@ class SegmentedDownloader(
                         fetchSegment(task, seg, already, raf, stop, cancel) { delta ->
                             synchronized(lock) {
                                 baseDone += delta
-                                // 每 500ms 或累积 1MB 更新一次，减少 UI 刷新开销
                                 if (baseDone - lastPublish > 1_048_576L ||
                                     System.currentTimeMillis() - lastPublishTs > 500
                                 ) {
@@ -254,8 +261,8 @@ class SegmentedDownloader(
             jobs.forEach { it.join(3000) }
             synchronized(lock) { saveProgress(stateFile, doneMap) }
             if (stop.get() || cancel.get()) return
-            if (total > 0 && dataFile.length() != total) {
-                throw IllegalStateException("size mismatch ${dataFile.length()} != $total")
+            if (effectiveTotal > 0 && dataFile.length() != effectiveTotal) {
+                throw IllegalStateException("size mismatch ${dataFile.length()} != $effectiveTotal")
             }
             renameToFinal(dir, task)
         } finally {
@@ -287,21 +294,16 @@ class SegmentedDownloader(
     }
 
     /**
-     * 探测总大小 + 是否支持 Range 断点续传。
-     * 用一次 Range: bytes=0-0 请求（本身就是下载的第一步），比 HEAD 主动探测兼容性好：
-     * 206 → 支持 Range，Content-Range 斜杠后是真实总大小；
-     * 200 → 不支持 Range，Content-Length 是全量大小（若有）。
+     * 探测总大小 + 是否支持 Range。仅在 total 未知时调用一次，用于决定能否多线程分片：
+     * 206 → 支持 Range，Content-Range 斜杠后是真实总大小；200 → 不猜大小，返回 -1。
      */
     private fun probeServer(task: DownloadTask): Pair<Long, Boolean> {
         return runCatching {
             HttpFetch.range(task.url, 0L, 0L, task.headers).use { resp ->
                 if (resp.code == 206) {
-                    // 支持 Range：Content-Range 斜杠后是文件总大小（最准）
                     val total = resp.header("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull() ?: -1L
                     Pair(total, true)
                 } else {
-                    // 不支持 Range：不在这里猜大小（Content-Length 可能是分片/错误值），
-                    // 交给 fetchWhole 用真实下载响应头回填，避免错误小值污染多线程分片范围。
                     Pair(-1L, false)
                 }
             }
