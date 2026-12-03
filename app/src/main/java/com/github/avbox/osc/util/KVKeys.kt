@@ -58,6 +58,7 @@ object KVKeys {
     const val AI_SUMMARY = "ai_summary"
     const val AI_ASSISTANT_ONLINE_DOC = "ai_assistant_online_doc"
     const val AI_THINKING_LEVEL = "ai_thinking_level"
+    const val DIAG_LOG_ENABLED = "diag_log_enabled"
     const val SPLASH_CUSTOM_ENABLED = "splash_custom_enabled"
     const val SPLASH_CUSTOM_URI = "splash_custom_uri"
     const val SPLASH_CUSTOM_IS_VIDEO = "splash_custom_is_video"

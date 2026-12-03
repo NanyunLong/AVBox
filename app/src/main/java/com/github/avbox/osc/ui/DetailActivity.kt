@@ -411,7 +411,10 @@ class DetailActivity : BaseActivity(), PageHost {
     private var inPipTransition = false
 
     private fun applyPreviewModeForCurrentState() {
-        if (inPipTransition) return
+        if (inPipTransition) {
+            com.github.avbox.osc.util.DiagLog.i("PIP", "applyPreviewMode frozen (transition) isFullBox=${isFullBox()}")
+            return
+        }
         playContainer?.setPreviewMode(!isFullBox())
     }
 
@@ -501,6 +504,7 @@ class DetailActivity : BaseActivity(), PageHost {
         newConfig: Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPip, newConfig)
+        com.github.avbox.osc.util.DiagLog.i("PIP", "onPipChanged isInPip=$isInPip fullScreen=${vm.fullScreen.value} rotating=${vm.rotating.value} transition=$inPipTransition")
         if (isInPip) {
             inPipTransition = true
             // 进入 PiP：清空所有前台控件（顶栏/底栏/侧栏），小窗只保留纯净画面
@@ -553,6 +557,7 @@ class DetailActivity : BaseActivity(), PageHost {
         playContainer?.hostResume()
         syncEpisodeAfterMusicPage()
         val container = playContainer ?: return
+        com.github.avbox.osc.util.DiagLog.i("PIP", "onResume claimed=${container.hasClaimedPlayback()} owns=${container.ownsEngineContent()} active=${container.isPlaybackActive()} inPip=$isInPictureInPictureMode transition=$inPipTransition")
         // PiP 扩大回前台：引擎状态可能还没稳定，立即判定 resumable 会误判 → 走重新解析 → 重连。
         // 延迟 350ms（与 PiP 退出解冻同步）等引擎稳定再判定，避免偶发重连。
         window.decorView.postDelayed({

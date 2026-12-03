@@ -63,6 +63,7 @@ import com.github.avbox.osc.ai.AiAssistant
 import com.github.avbox.osc.ai.AiClient
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
+import com.github.avbox.osc.util.DiagLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -244,6 +245,9 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
 
         // 附件抽屉：点击列表或页面其它区域自动收起
         if (attachOpen) {
+            var diagEnabled by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(DiagLog.isEnabled())
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -259,6 +263,11 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
                         "相册" to { attachOpen = false; pickImage.launch("image/*") },
                         "拍照" to { attachOpen = false; takePhoto.launch(null) },
                         "文件" to { attachOpen = false; pickFile.launch(arrayOf("*/*")) },
+                        "日志：${if (diagEnabled) "开" else "关"}" to {
+                            val next = !diagEnabled
+                            DiagLog.setEnabled(next)
+                            diagEnabled = next
+                        },
                     ).forEach { (label, act) ->
                     androidx.compose.material3.FilledTonalButton(
                         onClick = act,

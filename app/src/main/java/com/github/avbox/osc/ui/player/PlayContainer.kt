@@ -157,15 +157,7 @@ class PlayContainer(activity: Activity) : FrameLayout(activity), CustomAdapt, Pl
         previewExiting = false
         val resumeFromLifecycle = playerController != null && playerController.getUiState().lifecyclePaused
         if (playerController != null) playerController.setLifecyclePaused(false)
-        AppLog.i(
-            "echo-p2 hostResume claimed=" + hasClaimedPlayback()
-                + " owns=" + ownsEngineContent()
-                + " playing=" + (kernelView?.isPlaying ?: false)
-                + " lifecyclePaused=" + resumeFromLifecycle
-                + " suspended=" + hostSuspended
-                + " handedOver=" + handedOver
-                + " fromPip=" + resumeFromPip,
-        )
+        com.github.avbox.osc.util.DiagLog.i("PLAY", "hostResume fromPip=$resumeFromPip suspended=$hostSuspended claimed=${hasClaimedPlayback()} owns=$ownsEngineContent() playing=${kernelView?.isPlaying ?: false} lifecyclePaused=$resumeFromLifecycle")
         val resumedFromBackground = hostSuspended && !handedOver
         val fromPip = resumeFromPip
         resumeFromPip = false

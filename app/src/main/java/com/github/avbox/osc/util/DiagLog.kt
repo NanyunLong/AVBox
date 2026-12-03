@@ -15,6 +15,14 @@ object DiagLog {
     private val lock = Any()
     private var file: File? = null
 
+    /** 诊断日志开关：默认关（安装后第一次打开即关），开时才写盘。 */
+    fun isEnabled(): Boolean = KV.get(KVKeys.DIAG_LOG_ENABLED, false)
+
+    fun setEnabled(enabled: Boolean) {
+        KV.put(KVKeys.DIAG_LOG_ENABLED, enabled)
+        if (!enabled) file = null
+    }
+
     private fun file(): File? {
         file?.let { return it }
         val dir = try {
@@ -42,6 +50,7 @@ object DiagLog {
     }
 
     private fun write(level: String, tag: String, msg: String) {
+        if (!isEnabled()) return
         val f = file() ?: return
         val line = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date()) +
             " " + level + "/" + tag + ": " + msg + "\n"
