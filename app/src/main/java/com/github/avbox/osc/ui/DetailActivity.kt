@@ -401,10 +401,17 @@ class DetailActivity : BaseActivity(), PageHost {
     /**
      * 按当前真实全屏状态刷新 previewMode。PiP 进出会连环触发
      * onConfigurationChanged + onPictureInPictureModeChanged，二者都调这里，但
-     * setPreviewMode 已幂等——过渡期值没变就是 no-op，不会重建 surface，
-     * 只有真正切换（进/出全屏、进/出 PiP）才动一次布局。
+     * setPreviewMode 已幂等——过渡期值没变就是 no-op，不会重建 surface。
+     *
+     * PiP 过渡期（inPipTransition=true）冻结切换：此时 vm.fullScreen/rotating 还没稳定，
+     * 立即设会把布局切成 preview 模式 → verticalSlidingDisabled 置位 → 手势失效。
+     * 退出 PiP 后延迟 350ms 到状态稳定再设一次（onPictureInPictureModeChanged 退出分支调度）。
      */
+    @Volatile
+    private var inPipTransition = false
+
     private fun applyPreviewModeForCurrentState() {
+        if (inPipTransition) return
         playContainer?.setPreviewMode(!isFullBox())
     }
 
@@ -495,6 +502,7 @@ class DetailActivity : BaseActivity(), PageHost {
     ) {
         super.onPictureInPictureModeChanged(isInPip, newConfig)
         if (isInPip) {
+            inPipTransition = true
             // 进入 PiP：清空所有前台控件（顶栏/底栏/侧栏），小窗只保留纯净画面
             playContainer?.uiState()?.pipMode = true
             playContainer?.uiState()?.updateControlsVisible(false)
@@ -516,6 +524,7 @@ class DetailActivity : BaseActivity(), PageHost {
             playContainer?.touchBlocked = false
             // 按当前真实全屏状态恢复 previewMode。退出 PiP 时 vm.fullScreen
             // 仍为 true（全屏播放中），此时不能置回 preview 模式，否则竖屏手势全部失效。
+            // 先直接设一次（绕过冻结 guard），再延迟到状态稳定后再设一次，最后解冻。
             playContainer?.setPreviewMode(!isFullBox())
             playContainer?.uiState()?.updateControlsVisible(false)
             playContainer?.uiState()?.updateTopLeftVisible(true)
@@ -524,6 +533,13 @@ class DetailActivity : BaseActivity(), PageHost {
             playContainer?.danmuLoadController?.setOverlayHidden(false)
             // 清除画中画通知，不再重建，避免通知残留
             runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
+            // 状态稳定后再设一次 previewMode，解冻（onConfigurationChanged 随后恢复正常行为）
+            window.decorView.postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    playContainer?.setPreviewMode(!isFullBox())
+                    inPipTransition = false
+                }
+            }, 350)
             return
         }
         // 仅画中画期间同步播放状态到系统媒体通知（由 PlaybackService 统一展示，
@@ -537,10 +553,16 @@ class DetailActivity : BaseActivity(), PageHost {
         playContainer?.hostResume()
         syncEpisodeAfterMusicPage()
         val container = playContainer ?: return
-        vm.applyPlaybackEntry(
-            DetailPlaybackEntry.MusicReturn,
-            resumable = container.hasClaimedPlayback() && !container.ownsEngineContent() && container.isPlaybackActive(),
-        )
+        // PiP 扩大回前台：引擎状态可能还没稳定，立即判定 resumable 会误判 → 走重新解析 → 重连。
+        // 延迟 350ms（与 PiP 退出解冻同步）等引擎稳定再判定，避免偶发重连。
+        window.decorView.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                vm.applyPlaybackEntry(
+                    DetailPlaybackEntry.MusicReturn,
+                    resumable = container.hasClaimedPlayback() && !container.ownsEngineContent() && container.isPlaybackActive(),
+                )
+            }
+        }, 350)
     }
 
     override fun onPause() {
