@@ -378,7 +378,10 @@ private fun AboutSheet(versionName: String, onDismiss: () -> Unit) {
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.settings_about),
-        modifier = Modifier.fillMaxHeight(AboutSheetHeightFraction),
+        // 高度自适应内容：不强制固定屏高比例。
+        // BottomSheet 内部已有 heightIn(max = panelMaxHeight) 上限，
+        // 内容少时高度正好包住文字（无内部滚动），内容超长时才到上限滚动。
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
@@ -402,8 +405,6 @@ private fun AboutSheet(versionName: String, onDismiss: () -> Unit) {
         }
     }
 }
-
-private const val AboutSheetHeightFraction = 0.6f
 
 private const val GITHUB_REPO_URL = "https://github.com/ShanguiL/AVBox"
 
