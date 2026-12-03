@@ -302,7 +302,14 @@ object OfflineStore {
                 val st = Aria2Rpc.tellStatus(gid)
                 val stStatus = st?.optString("status", "")
                 if (st == null || stStatus == "removed" || stStatus == "error") {
-                    // 任务在 aria2 里已不存在，清除记录重新添加
+                    // gid 失效：检查续传文件是否完整。
+                    // 没有 .aria2 控制文件时无法断点续传，删除部分文件强制重新
+                    val taskDir = File(rootDir(), source.key).apply { mkdirs() }
+                    val ctrlFile = File(taskDir, source.fileName + ".aria2")
+                    if (!ctrlFile.exists()) {
+                        val partFile = File(taskDir, source.fileName)
+                        if (partFile.exists()) partFile.delete()
+                    }
                     aria2Gid.remove(source.key)
                     gid = null
                 }

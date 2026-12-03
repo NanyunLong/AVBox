@@ -441,6 +441,10 @@ class DetailActivity : BaseActivity(), PageHost {
         tryEnterPip()
     }
 
+    // 记录 onResume 是否已触发：区分「点 X 关窗」和「点扩大回前台」。
+    // 点扩大时系统先 onResume 再回调 pip=false，isResumed 为 true。
+    private var resumedOnce = false
+
     private fun tryEnterPip() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (!com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false)) return
@@ -493,7 +497,7 @@ class DetailActivity : BaseActivity(), PageHost {
             // 用户叉掉小窗：Activity 不会回到前台（onResume 不触发），
             // 此时直接停止播放并结束页面，避免后台继续出声音。
             // 点小窗放大回前台时系统会先 onResume 再走这里，isFinishing=false 不受影响。
-            if (!isFinishing && !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            if (!isFinishing && !resumedOnce) {
                 AppLog.i("echo-pip closed from window X: stop playback")
                 runCatching {
                     playContainer?.stopForExitFullscreen()
@@ -525,6 +529,7 @@ class DetailActivity : BaseActivity(), PageHost {
 
     override fun onResume() {
         super.onResume()
+        resumedOnce = true
         lastVodInfo = vm.vodInfo
         applyStatusBarAppearance()
         playContainer?.hostResume()
