@@ -198,9 +198,13 @@ class SegmentedDownloader(
         var lastPublishTs = 0L
         try {
             val initial = tasks[key] ?: return
-            // total 未知就不再探测（探测慢且常失败）：直接走固定块多线程，只记下载量不显示百分比。
-            // total 已知才按线程平分（支持续传 + 百分比）。
-            val effectiveTotal = if (initial.totalBytes > 0) initial.totalBytes else -1L
+            // total 未知先尝试多级探测（EasyBox 能探到说明探测做对了就能拿到大小）：
+            // 探到 → 按线程平分（百分比 + 续传）；探不到 → 固定块多线程（只下载量+网速，仍多线程）。
+            var effectiveTotal = if (initial.totalBytes > 0) initial.totalBytes else -1L
+            if (effectiveTotal <= 0) {
+                val (probed, _) = probeServer(task)
+                if (probed > 0) effectiveTotal = probed
+            }
             if (effectiveTotal <= 0) {
                 downloadUnknownTotal(key, task, dataFile, stateFile, stop, cancel)
                 return
@@ -294,20 +298,32 @@ class SegmentedDownloader(
     }
 
     /**
-     * 探测总大小 + 是否支持 Range。仅在 total 未知时调用一次，用于决定能否多线程分片：
-     * 206 → 支持 Range，Content-Range 斜杠后是真实总大小；200 → 不猜大小，返回 -1。
+     * 探测总大小（多级 fallback，尽量探到以显示百分比）：
+     * 1) GET + Range: bytes=0-0 → 206 时 Content-Range 斜杠后是真实总大小（最准）
+     * 2) 同一响应若是 200 且带 Content-Length → 那就是全量大小
+     * 3) HEAD → Content-Length 兜底
+     * 全失败才返回 -1（此时 download 走固定块多线程，只显示下载量+网速）。
      */
     private fun probeServer(task: DownloadTask): Pair<Long, Boolean> {
-        return runCatching {
+        // 1) Range 首字节探测：206 带 Content-Range 最准
+        runCatching {
             HttpFetch.range(task.url, 0L, 0L, task.headers).use { resp ->
-                if (resp.code == 206) {
-                    val total = resp.header("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull() ?: -1L
-                    Pair(total, true)
-                } else {
-                    Pair(-1L, false)
+                val cr = resp.header("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull()
+                if (resp.code == 206 && cr != null && cr > 0) return Pair(cr, true)
+                // 有的服务器忽略 Range 返回 200，但 Content-Length 是全量
+                if (resp.code == 200) {
+                    val cl = resp.header("Content-Length")?.toLongOrNull()
+                    if (cl != null && cl > 0) return Pair(cl, false)
                 }
             }
-        }.getOrDefault(Pair(-1L, false))
+        }
+        // 2) HEAD 兜底
+        runCatching {
+            HttpFetch.probe(task.url, task.headers).let { p ->
+                if (p.ok && p.length > 0) return Pair(p.length, false)
+            }
+        }
+        return Pair(-1L, false)
     }
 
     /**
