@@ -186,7 +186,6 @@ private fun MainContent() {
         pagerState.scrollBy(1f)
         pagerState.scrollBy(-1f)
     }
-}
 
     val sheetHost = remember { SheetHostState() }
     val navConfig = UiSettingsState.config
