@@ -425,6 +425,10 @@ class DetailActivity : BaseActivity(), PageHost {
         // 避免按钮切屏路径手势失效（vm.rotating 只覆盖传感器路径）。
         // setPreviewMode 已幂等：PiP 进出反复回调时值没变就是 no-op，不会重建 surface。
         applyPreviewModeForCurrentState()
+        com.github.avbox.osc.util.DiagLog.i(
+            "ROT",
+            "onConfigChanged orient=${newConfig.orientation} fullScreen=${vm.fullScreen.value} rotating=${vm.rotating.value} isFullBox=$isFullBox() touchBlocked=${playContainer?.touchBlocked} controlsVisible=${playContainer?.uiState()?.controlsVisible}",
+        )
         playContainer?.uiState()?.updateIsPortrait(
             newConfig.orientation == Configuration.ORIENTATION_PORTRAIT,
         )
@@ -558,7 +562,6 @@ class DetailActivity : BaseActivity(), PageHost {
             DetailPlaybackEntry.MusicReturn,
             resumable = container.hasClaimedPlayback() && !container.ownsEngineContent() && container.isPlaybackActive(),
         )
-    }
     }
 
     override fun onPause() {
