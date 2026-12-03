@@ -62,7 +62,19 @@ class MainActivity : BaseActivity() {
         super.onNewIntent(intent)
         this.intent = intent
         intent.getStringExtra("target")?.let { target ->
-            com.github.avbox.osc.ui.page.MainNavRequest.navigate(target)
+            if (target == "play") {
+                // 画中画通知点击：直接进播放页（与 onResume 相同逻辑）
+                val vod: com.github.avbox.osc.bean.VodInfo? = com.github.avbox.osc.ui.DetailActivity.lastVodInfo
+                if (vod != null) {
+                    val playIntent = android.content.Intent(this, com.github.avbox.osc.ui.DetailActivity::class.java)
+                    playIntent.putExtra("id", vod.id)
+                    playIntent.putExtra("sourceKey", vod.sourceKey)
+                    playIntent.putExtra("title", vod.name)
+                    startActivity(playIntent)
+                }
+            } else {
+                com.github.avbox.osc.ui.page.MainNavRequest.navigate(target)
+            }
             intent.removeExtra("target")
         }
     }
@@ -76,12 +88,11 @@ class MainActivity : BaseActivity() {
         PermissionHelper.requestNotificationIfNeeded(this)
         findViewById<ComposeView>(R.id.compose_view).setContent {
             AVBoxTheme {
-                val splashDone = remember { androidx.compose.runtime.mutableStateOf(false) }
                 Box(modifier = Modifier.fillMaxSize()) {
                     MainScreen()
-                    if (!splashDone.value) {
-                        com.github.avbox.osc.ui.SplashOverlay(onFinished = { splashDone.value = true })
-                    }
+                    // 自定义启动画面：未启用时立即结束，不显示任何内容
+                    // （系统启动图已移除，此画面是唯一的启动图，不会再叠加出两张）
+                    com.github.avbox.osc.ui.SplashOverlay(onFinished = {})
                 }
             }
         }

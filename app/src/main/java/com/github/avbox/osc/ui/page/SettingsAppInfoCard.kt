@@ -1,6 +1,7 @@
 package com.github.avbox.osc.ui.page
 
 import android.content.Intent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,8 +38,6 @@ private val HeaderCardShape = RoundedCornerShape(32.dp)
 private val VersionPillShape = RoundedCornerShape(24.dp)
 
 private val AppBadgeSize = 76.dp
-
-private const val AppIconGlyphScale = 1.26f
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -69,13 +67,12 @@ internal fun AppInfoHeaderCard(versionName: String) {
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
+                // 用户指定原图：保留原色原样，等比完整显示，不做 tint 染色
+                Image(
                     painter = painterResource(R.drawable.ic_ai_assistant),
                     contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier
-                        .size(AppBadgeSize)
-                        .scale(AppIconGlyphScale),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.size(AppBadgeSize - 12.dp),
                 )
             }
             Spacer(Modifier.width(20.dp))

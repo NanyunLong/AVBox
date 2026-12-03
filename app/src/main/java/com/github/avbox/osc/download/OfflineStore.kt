@@ -264,19 +264,33 @@ object OfflineStore {
         com.github.avbox.osc.util.DiagLog.i("CACHE", "runTask ${source.episodeName} url=${source.url.take(80)}")
         // 页面按钮/进度条依赖 RUNNING 状态：aria2、HLS、分片三条路径都从这里标
         d.markExternalRunning(source.key)
-        // 入队时先探测真实大小，避免全程只显示几百 KB
-        runCatching {
-            val headLen = com.github.avbox.osc.download.HttpFetch.contentLength(source.url, source.headers)
-            // HEAD 常被 CDN 拒绝返回 -1，再用 GET 探测兜底
-            val len = if (headLen > 0) headLen else
-                com.github.avbox.osc.download.HttpFetch.contentLengthByGet(source.url, source.headers)
-            if (len > 0) d.setExternalTotalPreserveDone(source.key, len)
-        }
-        // 优先用 aria2 多连接下载直链
-        val useAria2 = !HlsDownloader(source.headers).isHls(source.url)
-        if (useAria2) {
-            val dir = File(rootDir(), source.key).apply { mkdirs() }
-            val gid = Aria2Rpc.addUri(source.url, source.headers, dir.absolutePath, source.fileName)
+        val hls = HlsDownloader(source.headers)
+        // 扩展名不可信：先看 URL，再实际探测内容是不是 m3u8
+        val treatAsHls = hls.isHls(source.url) ||
+            runCatching { hls.probeIsPlaylist(source.url) }.getOrDefault(false)
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "runTask ${source.episodeName} isHls=$treatAsHls")
+        if (treatAsHls) {
+            // HLS 产物是 TS 流，文件名必须是 .ts
+            val tsName = source.fileName.substringBeforeLast('.') + ".ts"
+            val task = if (tsName != source.fileName) {
+                d.put(source.copy(fileName = tsName))
+                source.copy(fileName = tsName)
+            } else {
+                source
+            }
+            downloadHls(d, task, hls)
+        } else {
+            // 直链：入队时先探测真实大小（HEAD 被拒时 GET/Range 兜底）。
+            // 注意：对直链探测到的若是 m3u8 文本大小（几 KB），不写入，
+            // 由 aria2/分片下载的 Content-Range 真实值覆盖。
+            runCatching {
+                val headLen = HttpFetch.contentLength(source.url, source.headers)
+                val len = if (headLen > 0) headLen else
+                    HttpFetch.contentLengthByGet(source.url, source.headers)
+                if (len > 512 * 1024) d.setExternalTotalPreserveDone(source.key, len)
+            }
+            // 优先用 aria2 多连接下载直链
+            val gid = Aria2Rpc.addUri(source.url, source.headers, File(rootDir(), source.key).apply { mkdirs() }.absolutePath, source.fileName)
             var toldPause = false
             if (gid != null) {
                 com.github.avbox.osc.util.DiagLog.i("ARIA2", "gid=$gid url=${source.url.take(60)}")
@@ -286,18 +300,15 @@ object OfflineStore {
                     val stopped = d.isStopped(source.key)
                     if (stopped && !toldPause) { Aria2Rpc.pause(gid); toldPause = true }
                     if (!stopped && toldPause) { Aria2Rpc.unpause(gid); toldPause = false }
-                    if (stopped) { d.updateExternalProgress(source.key, 0); Thread.sleep(600); continue }
+                    if (stopped) { Thread.sleep(600); continue }
                     Thread.sleep(1000)
                     val st = Aria2Rpc.tellStatus(gid) ?: break
                     val status = st.optString("status", "")
                     val doneBytes = st.optString("completedLength", "0").toLongOrNull() ?: 0L
                     val totalBytes = st.optString("totalLength", "0").toLongOrNull() ?: 0L
                     val speed = st.optString("downloadSpeed", "0").toLongOrNull() ?: 0L
-                    // total > 0 才回填，避免把 total 写成 0 导致显示几百 KB
-                    // 用 max 修正，防止小分片返回的异常 total 把总量打回几百 KB
+                    // aria2 知道真实总大小（含 m3u8 内的分片总量）：直接回填
                     if (totalBytes > 0) {
-                        val cur = d.taskOf(source.key)?.totalBytes ?: 0
-                        if (totalBytes > cur) d.setExternalTotalPreserveDone(source.key, totalBytes)
                         d.updateExternalProgress(source.key, totalBytes, doneBytes, speed)
                     } else if (doneBytes > 0) {
                         d.updateExternalProgress(source.key, doneBytes)
@@ -319,23 +330,6 @@ object OfflineStore {
                     }
                 }
             }
-        }
-        val hls = HlsDownloader(source.headers)
-        // 扩展名不可信：先看 URL，再实际探测内容是不是 m3u8
-        val treatAsHls = hls.isHls(source.url) ||
-            runCatching { hls.probeIsPlaylist(source.url) }.getOrDefault(false)
-        com.github.avbox.osc.util.DiagLog.i("CACHE", "runTask ${source.episodeName} isHls=$treatAsHls")
-        if (treatAsHls) {
-            // HLS 产物是 TS 流，文件名必须是 .ts
-            val tsName = source.fileName.substringBeforeLast('.') + ".ts"
-            val task = if (tsName != source.fileName) {
-                d.put(source.copy(fileName = tsName))
-                source.copy(fileName = tsName)
-            } else {
-                source
-            }
-            downloadHls(d, task, hls)
-        } else {
             d.run(source.key)
         }
     }

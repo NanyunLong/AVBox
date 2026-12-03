@@ -94,6 +94,9 @@ private enum class AppTab(@StringRes val labelRes: Int, @DrawableRes val icon: I
     SETTINGS(R.string.tab_mine, R.drawable.ic_tab_mine),
 }
 
+/** 底部导航不展示 RECORDS：记录入口挪到首页顶栏。 */
+private val NAV_TABS = AppTab.entries.filter { it != AppTab.RECORDS }
+
 @Composable
 fun MainScreen() {
     LaunchedEffect(Unit) { AppBootstrap.start() }
@@ -240,9 +243,9 @@ private fun MainContent() {
 
         else -> PaddingValues(0.dp)
     }
-    val tabLabels = AppTab.entries.map { stringResource(it.labelRes) }
+    val tabLabels = NAV_TABS.map { stringResource(it.labelRes) }
     val glassTabs = remember(tabLabels) {
-        AppTab.entries.mapIndexed { index, tab -> GlassTabItem(tab.icon, tabLabels[index]) }
+        NAV_TABS.mapIndexed { index, tab -> GlassTabItem(tab.icon, tabLabels[index]) }
     }
     val liveActionLabel = stringResource(R.string.common_live)
     val liveActionItem = remember(liveActionLabel) { GlassTabItem(R.drawable.ic_live_fab, liveActionLabel) }
@@ -262,8 +265,9 @@ private fun MainContent() {
                         ShortNavigationBar(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
-                            AppTab.entries.forEachIndexed { index, tab ->
-                                if (!navLiveHidden && index == NavMetrics.actionSlotFor(AppTab.entries.size)) {
+                            NAV_TABS.forEachIndexed { navIndex, tab ->
+                                val index = AppTab.entries.indexOf(tab)
+                                if (!navLiveHidden && navIndex == NavMetrics.actionSlotFor(NAV_TABS.size)) {
                                     ShortNavigationBarItem(
                                         selected = false,
                                         onClick = openLive,
@@ -370,8 +374,8 @@ private fun MainContent() {
                     FloatingNavBar(
                         backdrop = liquidBackdrop,
                         axis = navAxis,
-                        selectedTabIndex = { pagerState.targetPage },
-                        onTabSelected = selectTab,
+                        selectedTabIndex = { NAV_TABS.indexOf(AppTab.entries[pagerState.targetPage]).coerceAtLeast(0) },
+                        onTabSelected = { navIndex -> selectTab(AppTab.entries.indexOf(NAV_TABS[navIndex])) },
                         tabs = glassTabs,
                         config = liquidGlassConfig,
                         interactive = { true },
@@ -388,8 +392,9 @@ private fun MainContent() {
                         .windowInsetsPadding(WindowInsets.systemBars),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
-                    AppTab.entries.forEachIndexed { index, tab ->
-                        if (!navLiveHidden && index == NavMetrics.actionSlotFor(AppTab.entries.size)) {
+                    NAV_TABS.forEachIndexed { navIndex, tab ->
+                        val index = AppTab.entries.indexOf(tab)
+                        if (!navLiveHidden && navIndex == NavMetrics.actionSlotFor(NAV_TABS.size)) {
                             NavigationRailItem(
                                 selected = false,
                                 onClick = openLive,

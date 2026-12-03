@@ -115,6 +115,7 @@ import com.github.avbox.osc.ui.components.glassTopBarSurface
 import com.github.avbox.osc.ui.components.heroSpotlightHeight
 import com.github.avbox.osc.ui.components.rememberVodCardMenuState
 import com.github.avbox.osc.ui.page.jumpToSearch
+import com.github.avbox.osc.ui.page.MainNavRequest
 import com.github.avbox.osc.ui.theme.AppThemeState
 import com.github.avbox.osc.ui.theme.cardContainer
 import com.github.avbox.osc.util.HomeSettings
@@ -209,23 +210,12 @@ fun HomePage(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val capsuleLogo = remember { ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground) }
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .drawBehind {
-                                capsuleLogo?.let { drawable ->
-                                    val w = size.width
-                                    val h = size.height
-                                    drawable.setBounds(
-                                        (w / 2 - w * CapsuleLogoZoom / 2).roundToInt(),
-                                        (h / 2 - h * CapsuleLogoZoom / 2).roundToInt(),
-                                        (w / 2 + w * CapsuleLogoZoom / 2).roundToInt(),
-                                        (h / 2 + h * CapsuleLogoZoom / 2).roundToInt(),
-                                    )
-                                    drawable.draw(drawContext.canvas.nativeCanvas)
-                                }
-                            },
+                    // 用户指定原图作为胶囊 logo：等比完整显示，不超出控件框
+                    Image(
+                        painter = painterResource(R.drawable.ic_ai_assistant),
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.size(26.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -254,19 +244,33 @@ fun HomePage(
                     .glassTopBarSurface(ContinuousCapsule, MaterialTheme.colorScheme.surfaceBright),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // 三点：搜索设置（原有样式）
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clickable { showSearchSettings = true },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_ai_assistant),
-                        contentDescription = "AI 助手",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        modifier = Modifier.size(20.dp),
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more_vert),
+                        contentDescription = stringResource(R.string.search_settings),
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
+                // 记录入口：放在三点与搜索之间
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clickable { MainNavRequest.navigate(MainNavRequest.TARGET_RECORDS) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_tab_records),
+                        contentDescription = stringResource(R.string.tab_records),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                // 搜索（原有样式）
                 Box(
                     modifier = Modifier
                         .size(40.dp)

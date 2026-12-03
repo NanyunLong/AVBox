@@ -401,11 +401,17 @@ class DetailActivity : BaseActivity(), PageHost {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         settleRotationAfterExit()
+        // 画中画返回或旋转后：确保手势层尺寸与 previewMode 同步刷新
+        playContainer?.uiState()?.updateIsPortrait(
+            newConfig.orientation == Configuration.ORIENTATION_PORTRAIT,
+        )
     }
 
     fun settleRotationAfterExit() {
         if (!vm.rotating.value) return
         vm.settleRotation()
+        // 旋转落定后按真实全屏状态刷新 previewMode，避免手势层停留在错误状态
+        playContainer?.setPreviewMode(!isFullBox())
         syncFullBoxSideEffects()
     }
 
@@ -441,6 +447,13 @@ class DetailActivity : BaseActivity(), PageHost {
         val container = playContainer ?: return
         // 只是暂停在详情页时不必进画中画
         if (container.viewBridge().playState() != com.github.avbox.osc.player.core.PlayState.PLAYING) return
+        // 进 PiP 前先收起所有呼出的控件和跳过片头，避免它们卡在小窗里
+        runCatching {
+            container.uiState().pipMode = true
+            container.uiState().updateControlsVisible(false)
+            container.uiState().updateTopLeftVisible(false)
+            container.uiState().updateTopRightVisible(false)
+        }
         runCatching {
             setPictureInPictureParams(
                 PictureInPictureParams.Builder()
@@ -469,6 +482,9 @@ class DetailActivity : BaseActivity(), PageHost {
             playContainer?.uiState()?.pipMode = false
             // 退出 PiP（含点小窗放大回前台）：彻底恢复触摸/手势/竖横切换
             playContainer?.touchBlocked = false
+            // 关键：按当前真实全屏状态恢复 previewMode。退出 PiP 时 vm.fullScreen
+            // 仍为 true（全屏播放中），此时不能置回 preview 模式，否则竖屏手势
+            // 全部失效（previewMode 下手势被禁用）。
             playContainer?.setPreviewMode(!isFullBox())
             playContainer?.uiState()?.updateControlsVisible(false)
             playContainer?.uiState()?.updateTopLeftVisible(true)

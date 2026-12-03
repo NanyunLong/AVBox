@@ -102,7 +102,7 @@ fun PlayerOverlay(
             PlayerInfoOsd(state, actions, maxWidth)
         }
         PlayerSpeedBoostHint(state)
-        if (!state.locked && state.playState != com.github.avbox.osc.player.core.PlayState.IDLE) {
+        if (!state.locked && !state.pipMode && state.playState != com.github.avbox.osc.player.core.PlayState.IDLE) {
             IntroSkipOverlay(
                 positionMs = state.position.toLong(),
                 durationMs = state.duration.toLong(),
