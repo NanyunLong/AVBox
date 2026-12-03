@@ -251,6 +251,7 @@ fun AiAssistantPage(contentPadding: androidx.compose.foundation.layout.PaddingVa
                         "思考：${when (thinking) { 0 -> "关"; 1 -> "低"; 2 -> "中"; else -> "高" }}" to {
                             thinking = (thinking + 1) % 4
                             KV.put(KVKeys.AI_THINKING_LEVEL, thinking)
+                            Unit
                         },
                         "相册" to { attachOpen = false; pickImage.launch("image/*") },
                         "拍照" to { attachOpen = false; takePhoto.launch(null) },
