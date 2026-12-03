@@ -295,9 +295,15 @@ class SegmentedDownloader(
     private fun probeServer(task: DownloadTask): Pair<Long, Boolean> {
         return runCatching {
             HttpFetch.range(task.url, 0L, 0L, task.headers).use { resp ->
-                val total = resp.header("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull()
-                    ?: resp.header("Content-Length")?.toLongOrNull() ?: -1L
-                Pair(total, resp.code == 206)
+                if (resp.code == 206) {
+                    // 支持 Range：Content-Range 斜杠后是文件总大小（最准）
+                    val total = resp.header("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull() ?: -1L
+                    Pair(total, true)
+                } else {
+                    // 不支持 Range：不在这里猜大小（Content-Length 可能是分片/错误值），
+                    // 交给 fetchWhole 用真实下载响应头回填，避免错误小值污染多线程分片范围。
+                    Pair(-1L, false)
+                }
             }
         }.getOrDefault(Pair(-1L, false))
     }
@@ -319,6 +325,12 @@ class SegmentedDownloader(
         if (from > seg.end) return
         HttpFetch.range(task.url, from, seg.end, task.headers).use { resp ->
             if (resp.code != 206 && resp.code != 200) error("http ${resp.code}")
+            // 从真实下载连接的响应头回填总大小（比单独探测准）
+            val realTotal = resp.header("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull()
+                ?: resp.header("Content-Length")?.toLongOrNull()?.let { if (resp.code == 206) it + from else it }
+            if (realTotal != null && realTotal > 0L) {
+                mutate(task.key) { t -> if (realTotal > t.totalBytes) t.copy(totalBytes = realTotal) else t }
+            }
             // 服务器不支持 Range（返回 200 而非 206）且 already > 0：无法续传，报错。
             // 继续写会导致数据错乱（从 0 读数据写到 from 位置）。
             if (resp.code == 200 && already > 0) error("server not support range resume")
@@ -352,6 +364,13 @@ class SegmentedDownloader(
         // 从 already 位置续传：Range: bytes=already- （end=null 表示到文件末尾）
         HttpFetch.range(task.url, already, null, task.headers).use { resp ->
             if (!resp.isSuccessful) error("http ${resp.code}")
+            // 从真实下载连接的响应头回填总大小（比单独探测准）：
+            // 206 → Content-Range 斜杠后是文件总大小；200 → Content-Length 是全量大小。
+            val realTotal = resp.header("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull()
+                ?: resp.header("Content-Length")?.toLongOrNull()?.let { if (resp.code == 206) it + already else it }
+            if (realTotal != null && realTotal > 0L) {
+                mutate(task.key) { t -> if (realTotal > t.totalBytes) t.copy(totalBytes = realTotal) else t }
+            }
             // 服务器不支持 Range（返回 200 而非 206）且 already > 0：无法续传，报错让用户重新下载。
             // 如果继续写会导致数据错乱（从 0 读数据写到 already 位置）。
             if (resp.code != 206 && already > 0) error("server not support range resume")

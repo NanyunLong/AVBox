@@ -542,8 +542,10 @@ class DetailActivity : BaseActivity(), PageHost {
         //         Activity 保持可见不触发 onStop，因此这里不会误停
         // （不能在这里判断 lifecycle 状态：扩大回前台时 onResume 还没触发，
         //  Activity 暂时不是 RESUMED，会误判成叉掉导致黑屏+手势失效）
-        val systemInPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
-        if (systemInPip && playContainer?.uiState()?.pipMode == true) {
+        // 叉掉画中画：系统会结束本 Activity（isFinishing=true），停掉播放器，避免后台出声+坏状态残留
+        // （残留会导致之后从历史/详情进播放页黑屏）。
+        // 扩大回前台：Activity 不结束（isFinishing=false），不在此停，避免误停导致闪屏/重连/黑屏。
+        if (isFinishing && playContainer?.uiState()?.pipMode == true) {
             AppLog.i("echo-pip closed via onStop: stop playback")
             runCatching {
                 playContainer?.stopForExitFullscreen()
