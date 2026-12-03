@@ -207,6 +207,7 @@ class SegmentedDownloader(
         }
         watcher.isDaemon = true
         watcher.start()
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "fm direct start url=${task.url.take(80)} threads=$threadCount")
         try {
             val dl = FmDownload(task.url, target)
             dl.threads(threadCount)

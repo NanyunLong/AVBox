@@ -14,27 +14,24 @@ import java.util.concurrent.TimeUnit
  */
 object HttpFetch {
 
-    private fun trustAllCertificates(): javax.net.ssl.X509TrustManager {
-        return object : javax.net.ssl.X509TrustManager {
+    /**
+     * 复用播放器同款 client（HttpClients.itvClient）：播放器同源能跑十几兆，证明它的配置对。
+     * 缓存一直自己 new 一个简陋 client，这是与播放器速度差距的根源。itvClient 为 null 时才退回自建。
+     */
+    private val client: OkHttpClient
+        get() = com.github.avbox.osc.net.HttpClients.itvClient() ?: fallbackClient
+
+    private val fallbackClient: OkHttpClient by lazy {
+        val trustManager = object : javax.net.ssl.X509TrustManager {
             override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
             override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
             override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
         }
-    }
-
-    /**
-     * 下载/解析共用 client：信任所有证书（很多小众 CDN/二次解析源证书主机名不匹配，
-     * 严格校验会 SSLPeerUnverifiedException 直接拒掉，EasyBox/FongMi 都信任所有证书才能下）。
-     * 长读超时，供分片下载用。
-     */
-    private val client: OkHttpClient = run {
-        val trustManager = trustAllCertificates()
         val sslContext = javax.net.ssl.SSLContext.getInstance("TLS")
         sslContext.init(null, arrayOf<javax.net.ssl.TrustManager>(trustManager), java.security.SecureRandom())
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
