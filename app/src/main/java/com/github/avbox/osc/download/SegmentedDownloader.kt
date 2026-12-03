@@ -247,10 +247,14 @@ class SegmentedDownloader(
             com.github.avbox.osc.util.DiagLog.e("CACHE", "fm direct error ${task.episodeName}", t)
             // 限并发的 CDN 会掐多连接（StreamReset/CANCEL/连接重置）：并发失败时
             // 降为 2 线程重试一次，还不行再降 1（单线程），保证"能下完"而不是整单失败。
-            val retryable = !cancel.get() && !stop.get() && t.message?.let {
-                it.contains("reset") || it.contains("Reset") || it.contains("timeout") ||
-                    it.contains("connect") || it.contains("Connection") || it.contains("unexpected")
-            } == true
+            // 只对「真连接重置/超时」类网络错误重试降并发。用户主动停止/取消产生的
+            // StreamReset CANCEL 不算——stop/cancel 标志已置位，且 message 含 CANCEL 的排除。
+            val msg = t.message ?: ""
+            val userStop = msg.contains("CANCEL", ignoreCase = true)
+            val retryable = !cancel.get() && !stop.get() && !userStop && (
+                msg.contains("reset", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) ||
+                    msg.contains("connect", ignoreCase = true) || msg.contains("unexpected", ignoreCase = true)
+            )
             if (retryable && threadCount > 2) {
                 com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry lower concurrency ${task.episodeName} threads=2")
                 stop.set(false); cancel.set(false)
