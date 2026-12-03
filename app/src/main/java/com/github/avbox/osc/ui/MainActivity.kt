@@ -3,7 +3,7 @@ package com.github.avbox.osc.ui
 import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import com.github.avbox.osc.ui.theme.enableTransparentEdgeToEdge
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.WindowCompat
@@ -76,7 +76,7 @@ class MainActivity : BaseActivity() {
         findViewById<ComposeView>(R.id.compose_view).setContent {
             AVBoxTheme {
                 val splashDone = remember { androidx.compose.runtime.mutableStateOf(false) }
-                Box(modifier = fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize()) {
                     MainScreen()
                     if (!splashDone.value) {
                         com.github.avbox.osc.ui.SplashOverlay(onFinished = { splashDone.value = true })
