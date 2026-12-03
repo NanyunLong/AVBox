@@ -135,6 +135,7 @@ class HlsDownloader(private val headers: Map<String, String>) {
         // 现在 N 线程并发取分片，主线程按 index 顺序写盘（TS 流必须有序）。
         val workers = Executors.newFixedThreadPool(HLS_CONCURRENCY.coerceAtMost(segments.size))
         val completion = ExecutorCompletionService<Result>(workers)
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "hls concurrent download start segments=${segments.size} concurrency=$HLS_CONCURRENCY")
         val total = AtomicLong(0L)
         var lastProgress = 0L
         var lastProgressTs = 0L
@@ -161,6 +162,7 @@ class HlsDownloader(private val headers: Map<String, String>) {
                     lastProgress = now
                     lastProgressTs = System.currentTimeMillis()
                     onProgress(now)
+                    com.github.avbox.osc.util.DiagLog.i("CACHE", "hls progress written=$now/${segments.size} seg")
                 }
             }
             onProgress(total.get())
