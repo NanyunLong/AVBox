@@ -338,6 +338,7 @@ public final class FmDownload implements AutoCloseable {
         prepare();
         migratePartial();
         initialRange = factory != null && resume && threads > 1 && validator.isEmpty();
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "fm request initialRange=" + initialRange + " resume=" + resume + " threads=" + threads + " factory=" + (factory != null) + " expectedSize=" + expectedSize + " url=" + original.url());
         long count = Math.min(threads > 0 ? threads : MAX_PARTS, Math.max(1, expectedSize / MIN_PART_BYTES));
         initialBytes = Math.min(maxBytes, expectedSize > 0 ? expectedSize / count + Math.min(expectedSize % count, 1) : MIN_PART_BYTES);
         Request.Builder builder = original.newBuilder();
@@ -477,6 +478,7 @@ public final class FmDownload implements AutoCloseable {
             return;
         }
         Response first = prepareParts(response, initialPartial);
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "fm write initialPartial=" + initialPartial + " parts=" + parts + " code=" + response.code() + " responseLength=" + responseLength + " length=" + length);
         if (parts > 0) writeParts(call, first, responseLength, progress);
         else writeSequential(call, response, responseLength, progress);
     }
@@ -484,6 +486,7 @@ public final class FmDownload implements AutoCloseable {
     private Response prepareParts(Response response, boolean initialPartial) throws IOException {
         if (initialPartial) {
             parts = (int) Math.min(threads, Math.max(1, length / MIN_PART_BYTES));
+            com.github.avbox.osc.util.DiagLog.i("CACHE", "fm prepareParts parallel parts=" + parts + " threads=" + threads + " length=" + length + " code=" + response.code());
             positions = new AtomicLongArray(parts);
             saveMetadata();
             return response;
