@@ -17,6 +17,7 @@ import java.util.concurrent.Future
 object FmDeps {
 
     object Crypto {
+        @JvmStatic
         fun sha256(value: String): String {
             val digest = MessageDigest.getInstance("SHA-256")
             val bytes = digest.digest(value.toByteArray(Charsets.UTF_8))
@@ -31,12 +32,14 @@ object FmDeps {
 
     object Path {
         /** 让文件可读（FongMi 用它给 partial 设置权限），失败不致命。 */
+        @JvmStatic
         fun chmod(file: File) {
             runCatching { file.setReadable(true, false) }
             runCatching { file.setWritable(true, false) }
         }
 
         /** 确保目录有足够剩余空间存放 length 字节，不足则抛 IOException。 */
+        @JvmStatic
         fun requireSpace(directory: File, length: Long) {
             if (length <= 0) return
             val usable = directory.usableSpace
@@ -52,8 +55,10 @@ object FmDeps {
             Thread(r, "fm-download").apply { isDaemon = true }
         }
 
+        @JvmStatic
         fun submit(runnable: Runnable): Future<*> = executor.submit(runnable)
 
+        @JvmStatic
         fun post(action: Runnable) {
             handler.post(action)
         }
