@@ -207,11 +207,41 @@ object OfflineStore {
             return ""
         }
         val key = taskKeyOf(vodName, episodeName, url)
-        if (_episodes.value.any { it.key == key }) return key
         val d = requireDownloader()
+        // 已有同 key 任务时的处理：
+        // - 文件还在 → 不重复下载（返回 key，UI 显示已缓存）
+        // - 文件没了（被清理/删过）→ 重置任务状态，重新入队下载
+        //   否则会"点了缓存没反应"：key 忽略 query 所以永远命中旧任务。
         val existing = d.taskOf(key)
         if (existing != null && existing.state != TaskState.FAILED && existing.state != TaskState.CANCELED) {
+            val doneFile = File(d.taskDir(key), existing.fileName)
+            if (doneFile.exists() && doneFile.length() > 0) return key
+            // 文件缺失：重置成 QUEUED 让它重新下载
+            d.put(
+                DownloadTask(
+                    key = key,
+                    vodName = vodName,
+                    episodeName = episodeName,
+                    url = url,
+                    headers = headers,
+                    fileName = existing.fileName,
+                ),
+            )
+            _tasks.value = d.snapshot()
+            persistTasks()
+            pump()
             return key
+        }
+        // 已缓存索引里有但文件已丢：清掉索引让 UI 状态一致
+        if (_episodes.value.any { it.key == key }) {
+            val ep = _episodes.value.first { it.key == key }
+            val cached = File(d.taskDir(key), ep.fileName)
+            if (!cached.exists() || cached.length() <= 0) {
+                _episodes.value = _episodes.value.filterNot { it.key == key }
+                writeIndex(_episodes.value)
+            } else {
+                return key
+            }
         }
         val hls = HlsDownloader(headers)
         val fileName = if (hls.isHls(url)) "$key.ts" else guessFileName(key, url)

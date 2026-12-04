@@ -36,7 +36,7 @@ object DirectLinkResolver {
         vod: VodInfo?,
         playFlag: String? = null,
         playIndex: Int = -1,
-        timeoutMs: Long = 20_000L,
+        timeoutMs: Long = 42_000L,
     ): Resolved? {
         val info = vod ?: return null
         val flag = playFlag ?: info.playFlag

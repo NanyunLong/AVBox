@@ -1310,9 +1310,18 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
      * 播放器解析过的地址一次一签，直接拿来下载会 403，所以必须单独解析。
      */
     fun cacheEpisodesResolved(positions: Collection<Int>, onDone: (ok: Int, fail: Int) -> Unit) {
-        val info = vodInfo ?: return
-        val list = info.seriesMap?.get(info.playFlag) ?: return
+        val info = vodInfo ?: run {
+            com.github.avbox.osc.util.DiagLog.i("CACHE", "cache resolve abort: no vodInfo")
+            withContext(Dispatchers.Main) { onDone(0, 0) }
+            return
+        }
+        val list = info.seriesMap?.get(info.playFlag) ?: run {
+            com.github.avbox.osc.util.DiagLog.i("CACHE", "cache resolve abort: no seriesMap")
+            withContext(Dispatchers.Main) { onDone(0, 0) }
+            return
+        }
         val name = info.name ?: return
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "cache resolve start name=$name count=${positions.size}")
         viewModelScope.launch(Dispatchers.IO) {
             var ok = 0
             var fail = 0
@@ -1326,24 +1335,30 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                     AppLog.i("echo-cache enqueue aborted: user deleted $fk")
                     return@forEach
                 }
-                // 单集解析加 20s 超时：spider 卡住会让整个 onDone 永不回调，
-                // UI 停在"正在解析"且无失败提示（实测同一源不同剧表现不一的根源之一）
+                // 单集解析加 45s 超时：spider 慢时 20s 太紧会全部超时，
+                // 表现为"只提示解析、没有后续任务"（全 fail 但 UI 看不出原因）
                 val resolved = runCatching {
-                    kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                    kotlinx.coroutines.withTimeoutOrNull(45_000L) {
                         com.github.avbox.osc.player.DirectLinkResolver.resolve(info, info.playFlag, idx)
                     }
                 }.getOrNull()
                 if (resolved == null) {
                     fail++
+                    com.github.avbox.osc.util.DiagLog.i("CACHE", "cache resolve fail/timeout $name / $epName")
                     AppLog.i("echo-cache resolve failed/timeout: $name / $epName")
                 } else {
                     val queued = OfflineStore.enqueue(name, epName, resolved.url, resolved.headers)
+                    com.github.avbox.osc.util.DiagLog.i(
+                        "CACHE",
+                        "cache resolve ok $name / $epName url=${resolved.url.take(70)} queued=${queued.isNotEmpty()}",
+                    )
                     if (queued.isNotEmpty()) {
                         if (firstQueuedKey == null) firstQueuedKey = queued
                         ok++
                     } else fail++
                 }
             }
+            com.github.avbox.osc.util.DiagLog.i("CACHE", "cache resolve done name=$name ok=$ok fail=$fail")
             withContext(Dispatchers.Main) { onDone(ok, fail) }
         }
     }
