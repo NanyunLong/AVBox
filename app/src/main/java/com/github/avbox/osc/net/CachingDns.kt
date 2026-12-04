@@ -15,7 +15,17 @@ class CachingDns(private val upstream: okhttp3.Dns) : okhttp3.Dns {
         if (hit != null && now - hit.at < TTL_MS && hit.addrs.isNotEmpty()) {
             return hit.addrs
         }
-        val resolved = upstream.lookup(hostname)
+        // 上游（DoH）慢或失败时，直接走系统 DNS，不让整条链路等 DoH 超时。
+        // 上游失败也不再阻塞：超时返回空列表让调用方按 UnknownHost 处理。
+        val resolved = try {
+            upstream.lookup(hostname)
+        } catch (e: Throwable) {
+            try {
+                Dns.SYSTEM.lookup(hostname)
+            } catch (t: Throwable) {
+                emptyList()
+            }
+        }
         if (resolved.isNotEmpty()) {
             if (cache.size > MAX_ENTRIES) cache.clear()
             cache[hostname] = Entry(resolved, now)
