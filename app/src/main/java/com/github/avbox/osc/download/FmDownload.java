@@ -60,6 +60,11 @@ public final class FmDownload implements AutoCloseable {
     private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
     private static final Pattern CACHE_FILE = Pattern.compile("((?:[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\.part)(?:\\.properties(?:\\.tmp)?|\\.[0-3])?");
     private static final String[] PART_SUFFIXES = {"", ".0", ".1", ".2", ".3", ".properties"};
+    // 直链分片数（= 并发连接数）。FongMi 原版是 4（它主场景是单文件小下载）。
+    // 这里放大到 16：配合 downloadClient 强制 HTTP/1.1，每片走独立 TCP 连接，
+    // 实测可拿到 8~16 条并行连接。part(index) 用动态后缀 .N，支持任意片数。
+    // 注意：必须在 HTTP/1.1 下才有效——HTTP/2 多路复用会把 16 片复用成 1 连接多流，
+    // 反而被 CDN 掐流（stream was reset: CANCEL）。
     private static final int MAX_PARTS = 16;
     private static final long MIN_PART_BYTES = 1024 * 1024;
     private static final long MIN_SAMPLE_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
@@ -191,7 +196,7 @@ public final class FmDownload implements AutoCloseable {
     }
 
     public FmDownload threads(int threads) {
-        if (threads < 0 || threads > MAX_PARTS) throw new IllegalArgumentException("Invalid download threads");
+        if (threads < 0 || threads > 64) throw new IllegalArgumentException("Invalid download threads");
         this.threads = threads;
         return this;
     }
