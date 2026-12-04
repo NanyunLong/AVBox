@@ -30,7 +30,7 @@ object HttpFetch {
      */
     private val hlsClient by lazy {
         client.newBuilder()
-            .callTimeout(45, TimeUnit.SECONDS)
+            .callTimeout(90, TimeUnit.SECONDS)
             // 独立连接池与调度器：缓存分片不能和播放器共用 per-host 上限，
             // 否则多任务并发缓存时分片请求大量排队（实测 50MB/s 掉到几百 KB/s）。
             .connectionPool(okhttp3.ConnectionPool(64, 5, TimeUnit.MINUTES))

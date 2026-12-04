@@ -256,13 +256,16 @@ class SegmentedDownloader(
             // StreamResetException 的 "CANCEL" 是 HTTP/2 的 RST_STREAM 错误码（服务器行为），
             // 不是用户取消。515edad 版本正是靠这个逻辑在被掐后降线程仍然下完。
             val msg = t.message ?: ""
-            val retryable = !cancel.get() && !stop.get() && (
+            // "stream was reset: CANCEL" 是 HTTP/2 服务器 RST_STREAM（CDN 掐并发），必须降线程重试，
+            // 即使 stop/cancel 标志被误设也要救回来——用户真取消时 message 是 "Canceled" 而非 stream reset。
+            val serverReset = msg.contains("stream was reset", ignoreCase = true) || msg.contains("RST_STREAM", ignoreCase = true)
+            val retryable = serverReset || (!cancel.get() && !stop.get() && (
                 msg.contains("reset", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) ||
                     msg.contains("connect", ignoreCase = true) || msg.contains("unexpected", ignoreCase = true) ||
                     msg.contains("unable to resolve", ignoreCase = true) || msg.contains("failed to connect", ignoreCase = true)
-            )
+            ))
             if (retryable && threadCount > 2) {
-                com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry lower concurrency ${task.episodeName} threads=2")
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry lower concurrency ${task.episodeName} threads=2 serverReset=$serverReset")
                 stop.set(false); cancel.set(false)
                 downloadWithThreads(key, task, stop, cancel, 2)
                 return

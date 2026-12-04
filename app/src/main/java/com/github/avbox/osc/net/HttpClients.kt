@@ -334,7 +334,12 @@ object HttpClients {
                 return Collections.singletonList(InetAddress.getByName(hostname))
             } else {
                 val dns = dnsOverHttps ?: Dns.SYSTEM
-                return dns.lookup(hostname)
+                // DoH 失败/超时必须回退系统 DNS：否则 DoH 抖动会让所有加载时快时慢（甚至解析失败）
+                return try {
+                    dns.lookup(hostname)
+                } catch (e: java.net.UnknownHostException) {
+                    if (dns !== Dns.SYSTEM) Dns.SYSTEM.lookup(hostname) else throw e
+                }
             }
         }
 

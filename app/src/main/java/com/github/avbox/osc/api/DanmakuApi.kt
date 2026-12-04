@@ -226,9 +226,11 @@ class DanmakuApi {
             val body = try {
                 builtinSearchText(searchUrl, seq)
             } catch (e: IOException) {
+                com.github.avbox.osc.util.DiagLog.e("DANMU", "search io fail url=$searchUrl", e)
                 AppLog.e("echo-danmaku builtin search error: " + e.message)
                 return searchBuiltinAnime(baseUrl, simpleName, simpleEpisode, seq)
             }
+            com.github.avbox.osc.util.DiagLog.i("DANMU", "search body len=${body.length} head=${body.take(220)}")
             val episodeMatch = try {
                 findEpisodeFromSearchEpisodes(body, simpleEpisode)
             } catch (th: Throwable) {
@@ -238,6 +240,7 @@ class DanmakuApi {
                 else searchBuiltinAnime(baseUrl, simpleName, simpleEpisode, seq)
             }
             AppLog.i("echo-danmaku search result: match=${episodeMatch?.id} title=${episodeMatch?.title}")
+            com.github.avbox.osc.util.DiagLog.i("DANMU", "search match id=${episodeMatch?.id} title=${episodeMatch?.title} ep=$simpleEpisode")
             if (episodeMatch != null && !TextUtils.isEmpty(episodeMatch.id)) {
                 return loadBuiltinComment(baseUrl, simpleName, simpleEpisode, episodeMatch, seq)
             }
