@@ -51,7 +51,7 @@ object HttpFetch {
         }
         val sslContext = javax.net.ssl.SSLContext.getInstance("TLS")
         sslContext.init(null, arrayOf<javax.net.ssl.TrustManager>(trustManager), java.security.SecureRandom())
-        OkHttpClient.Builder()
+        return OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
