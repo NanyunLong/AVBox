@@ -146,6 +146,26 @@ class HlsDownloader(
         // 线程池按最大窗口建（否则窗口涨了也没线程可用）
         val maxThreads = concurrency.coerceAtMost(16).coerceAtMost(segments.size)
         val workers = Executors.newFixedThreadPool(maxThreads)
+        // 分片域名预解析：分片 URL 通常只有 1-3 个不同 host，预先并发解析好，
+        // 避免每个分片请求都现做一次 DNS（DoH+系统DNS 竞速要几十毫秒）。
+        val hosts = segments.mapNotNull { seg ->
+            runCatching { java.net.URL(seg.url).host }.getOrNull()
+        }.distinct()
+        if (hosts.isNotEmpty()) {
+            val dnsPool = java.util.concurrent.Executors.newFixedThreadPool(hosts.size)
+            hosts.forEach { h ->
+                dnsPool.submit {
+                    // 用 App 的 DNS 链路（CustomDns：hosts 映射 + DoH 兜底），
+                    // Dns.SYSTEM 解析不了部分 CDN 域名（如 zjcdn 系的 NXDOMAIN）
+                    runCatching {
+                        com.github.avbox.osc.net.HttpClients.itvClient()?.dns?.lookup(h)
+                            ?: okhttp3.Dns.SYSTEM.lookup(h)
+                    }
+                }
+            }
+            dnsPool.shutdown()
+            dnsPool.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)
+        }
         val completion = ExecutorCompletionService<Result>(workers)
         com.github.avbox.osc.util.DiagLog.i("CACHE", "hls concurrent download start segments=${segments.size} threads=$maxThreads")
         val total = AtomicLong(0L)

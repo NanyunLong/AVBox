@@ -85,7 +85,13 @@ object HttpFetch {
     }
 
     private fun bytesWith(c: OkHttpClient, url: String, headers: Map<String, String>): ByteArray {
+        val t0 = System.currentTimeMillis()
         c.newCall(request(url, headers)).execute().use { resp ->
+            val t1 = System.currentTimeMillis()
+            com.github.avbox.osc.util.DiagLog.i(
+                "CACHE",
+                "seg timing connect=${t1 - t0}ms firstByte=${System.currentTimeMillis() - t1}ms code=${resp.code} url=${url.take(60)}",
+            )
             if (!resp.isSuccessful) {
                 throw IllegalStateException("http ${resp.code} for $url")
             }
