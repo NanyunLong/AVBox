@@ -99,14 +99,17 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
             width = width,
             height = height,
             screenWidth = screenWidth,
-            edge = isInBottomGestureBand(downY, height, bottomGestureBandPx(activity)),
+            // 防御上限：PiP 扩大/旋转后 insets 可能错乱给出巨大手势带，吞掉大半屏手势。
+            // 上限 = 屏高 10%（正常 ~84px << 122px，不影响系统手势导航避让）。
+            val band = bottomGestureBandPx(activity).coerceAtMost(height / 10f)
+            edge = isInBottomGestureBand(downY, height, band),
             fromTopBand = downY < height * topBandFraction,
         )
         com.github.avbox.osc.util.DiagLog.i(
             "GEST",
             "session inPlayback=${session.inPlayback} pipMode=${session.pipMode} previewMode=${session.previewMode} locked=${session.locked} " +
                 "verticalDisabled=${session.verticalSlidingDisabled} gestureEnabled=${session.gestureEnabled} fullScreen=${session.fullScreen} " +
-                "edge=${session.edge} h=${session.height} w=${session.width} downY=$downY bandPx=${bottomGestureBandPx(activity)}",
+                "edge=${session.edge} h=${session.height} w=${session.width} downY=$downY bandPx=${bottomGestureBandPx(activity).coerceAtMost(session.height / 10f)}",
         )
         return session
     }
