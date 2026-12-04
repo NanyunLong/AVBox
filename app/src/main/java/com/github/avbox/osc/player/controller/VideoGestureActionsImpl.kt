@@ -81,6 +81,9 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
         lastAppliedVolume = Int.MIN_VALUE
         val view = host.playerView
         val paused = host.state.playState == PlayState.PAUSED
+        // 防御上限：PiP 扩大/旋转后 insets 可能错乱给出巨大手势带，吞掉大半屏手势。
+        // 上限 = 屏高 10%（正常 ~84px << 122px，不影响系统手势导航避让）。
+        val band = bottomGestureBandPx(activity).coerceAtMost(height / 10f)
         val session = VideoGestureSession(
             inPlayback = host.isInPlaybackState(),
             canChangePosition = host.gestureCanChangePosition(),
@@ -99,9 +102,7 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
             width = width,
             height = height,
             screenWidth = screenWidth,
-            // 防御上限：PiP 扩大/旋转后 insets 可能错乱给出巨大手势带，吞掉大半屏手势。
-            // 上限 = 屏高 10%（正常 ~84px << 122px，不影响系统手势导航避让）。
-            val band = bottomGestureBandPx(activity).coerceAtMost(height / 10f)
+            // 防御上限已提前计算（band）
             edge = isInBottomGestureBand(downY, height, band),
             fromTopBand = downY < height * topBandFraction,
         )
