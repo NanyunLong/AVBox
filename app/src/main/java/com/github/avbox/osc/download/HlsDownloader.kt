@@ -33,7 +33,7 @@ class HlsDownloader(
     private val concurrency: Int = com.github.avbox.osc.util.KV.get(
         com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
         com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
-    ).coerceIn(2, 16),
+    ).coerceIn(4, 16),
 ) {
 
     fun isHls(url: String, contentType: String? = null): Boolean {
@@ -150,8 +150,13 @@ class HlsDownloader(
         target.outputStream().buffered().use { out ->
             var nextWrite = 0
             var skipped = 0
-            // 动态并发窗口：失败变多说明可能被 CDN 限流，自动减半收缩，避免死扛高并发继续被拒。
+            // 自适应并发窗口：
+            // - 失败变多说明被 CDN 限流 → 收缩（保底 4）
+            // - 持续成功说明服务器扛得住 → 逐步扩容（上限 maxWindow），否则永远卡在初始 8，
+            //   慢源只能跑出源本身限速（实测同源 HTTP/1.1 16 并发 12MB/s vs 8 并发 14MB/s，
+            //   而默认 HTTP/2 多路复用只有 6MB/s）
             var window = concurrency
+            val maxWindow = maxOf(concurrency * 2, 16).coerceAtMost(32)
             var sinceShrink = 0
             val pending = HashMap<Int, Future<Result>>()
             var submitted = 0
@@ -185,11 +190,11 @@ class HlsDownloader(
                     }
                     continue
                 }
-                // 连续成功若干片后逐步回升到设置并发，避免一次抖动永久降速
-                if (++sinceShrink >= 20 && window < concurrency) {
-                    window = (window * 2).coerceAtMost(concurrency)
+                // 连续成功就扩容：CDN/服务器扛得住就多开连接，慢源才有跑满的可能
+                if (++sinceShrink >= 12 && window < maxWindow) {
+                    window = (window + 4).coerceAtMost(maxWindow)
                     sinceShrink = 0
-                    com.github.avbox.osc.util.DiagLog.i("CACHE", "hls restore concurrency to $window")
+                    com.github.avbox.osc.util.DiagLog.i("CACHE", "hls grow concurrency to $window")
                 }
                 out.write(result.data)
                 val now = total.addAndGet(result.data.size.toLong())
