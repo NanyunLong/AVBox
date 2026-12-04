@@ -15,11 +15,12 @@ import java.util.concurrent.TimeUnit
 object HttpFetch {
 
     /**
-     * 复用播放器同款 client（HttpClients.itvClient）：播放器同源能跑十几兆，证明它的配置对。
-     * 缓存一直自己 new 一个简陋 client，这是与播放器速度差距的根源。itvClient 为 null 时才退回自建。
+     * 缓存/解析专用独立 client：不派生播放器 itvClient。
+     * 原因（踩过的坑）：派生会继承它的自定义 DNS（DoH 配置）与连接池——
+     * 一旦开了 DoH，所有缓存分片解析都被绑在 DoH 上，全局掉速且与播放器互相排队。
+     * 这里用系统 DNS + 独立池，行为可预测。
      */
-    private val client: OkHttpClient
-        get() = com.github.avbox.osc.net.HttpClients.itvClient() ?: fallbackClient
+    private val client: OkHttpClient by lazy { buildClient() }
 
     /**
      * HLS 分片专用：全局限定 45s 总超时。
@@ -42,7 +43,7 @@ object HttpFetch {
             .build()
     }
 
-    private val fallbackClient: OkHttpClient by lazy {
+    private fun buildClient(): OkHttpClient {
         val trustManager = object : javax.net.ssl.X509TrustManager {
             override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
             override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
@@ -56,6 +57,14 @@ object HttpFetch {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            // 独立连接池与调度器：多任务并发缓存时不被默认 per-host=5 卡住
+            .connectionPool(okhttp3.ConnectionPool(64, 5, TimeUnit.MINUTES))
+            .dispatcher(
+                okhttp3.Dispatcher().apply {
+                    maxRequests = 128
+                    maxRequestsPerHost = 64
+                },
+            )
             .sslSocketFactory(sslContext.socketFactory, trustManager)
             .hostnameVerifier { _, _ -> true }
             .build()
