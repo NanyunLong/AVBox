@@ -394,7 +394,7 @@ class DanmakuApi {
                 builder.header("User-Agent", "AVBox/2.0.0")
                 if (appId.isNotEmpty() && secret.isNotEmpty()) {
                     val ts = (System.currentTimeMillis() / 1000L).toString()
-                    val path = runCatching { okhttp3.HttpUrl.Companion.toHttpUrl(url).encodedPath }.getOrDefault("")
+                    val path = runCatching { java.net.URI(url).path ?: "" }.getOrDefault("")
                     val data = appId + ts + path + secret
                     val digest = java.security.MessageDigest.getInstance("SHA-256")
                         .digest(data.toByteArray(Charsets.UTF_8))
