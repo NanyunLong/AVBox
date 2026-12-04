@@ -397,9 +397,9 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         leadingIconRes = R.drawable.ic_pref_download_threads,
                         value = sliderDownloadThreads.toFloat(),
                         valueText = "$sliderDownloadThreads",
-                        valueRange = 2f..16f,
+                        valueRange = 4f..16f,
                         steps = 6,
-                        onValueChange = { sliderDownloadThreads = ((it - 2) / 2).roundToInt() * 2 + 2 },
+                        onValueChange = { sliderDownloadThreads = ((it - 4) / 2).roundToInt() * 2 + 4 },
                         onValueChangeFinished = {
                             if (sliderDownloadThreads != com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS, com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT)) {
                                 com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS, sliderDownloadThreads)
@@ -414,9 +414,9 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         leadingIconRes = R.drawable.ic_pref_play_connections,
                         value = sliderPlayConnections.toFloat(),
                         valueText = "$sliderPlayConnections",
-                        valueRange = 4f..32f,
-                        steps = 6,
-                        onValueChange = { sliderPlayConnections = ((it - 4) / 4).roundToInt() * 4 + 4 },
+                        valueRange = 16f..32f,
+                        steps = 4,
+                        onValueChange = { sliderPlayConnections = ((it - 16) / 4).roundToInt() * 4 + 16 },
                         onValueChangeFinished = {
                             if (sliderPlayConnections != com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT)) {
                                 com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, sliderPlayConnections)

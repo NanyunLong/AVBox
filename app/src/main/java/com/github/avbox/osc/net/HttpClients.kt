@@ -112,8 +112,8 @@ object HttpClients {
         builder.dispatcher(
             okhttp3.Dispatcher().apply {
                 maxRequests = 64
-                // 固定 16，对齐 515edad（实测最快那版）。用设置值会被调低拖慢起播。
-                maxRequestsPerHost = 16
+                // 加载并发：设置项生效，但下限 16（515edad 固定值），调高有效、调低不拖慢起播
+                maxRequestsPerHost = playConnections()
             },
         )
         ItvClient = Probe.call("boot:httpItvClient") { builder.build() }
@@ -306,9 +306,13 @@ object HttpClients {
         }
     }
 
-    /** 下载路径复用同一套 DNS（含 hosts 映射 + DoH 兜底），避免 Dns.SYSTEM 解析不出的域名。 */
+    /** 设置项「加载并发」：读设置值，下限 16（itvClient 用），保证不低于 515edad 的固定档。 */
     @JvmStatic
-    fun downloadDns(): Dns = defaultClient?.dns ?: CustomDns()
+    private fun playConnections(): Int =
+        com.github.avbox.osc.util.KV.get(
+            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS,
+            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT,
+        ).coerceIn(16, 32)
 
     private class CustomDns : Dns {
         private var map: ConcurrentHashMap<String, List<InetAddress>>? = null
@@ -442,7 +446,12 @@ object HttpClients {
         builder.dispatcher(
             okhttp3.Dispatcher().apply {
                 maxRequests = 64
-                maxRequestsPerHost = 16
+                // 下载并发连接数 = 设置的「单任务下载线程」×2（下限 16，对齐 515edad 固定值）
+                val threads = com.github.avbox.osc.util.KV.get(
+                    com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
+                    com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
+                ).coerceIn(4, 16)
+                maxRequestsPerHost = (threads * 2).coerceAtLeast(16)
             },
         )
         val client = builder.build()
@@ -482,8 +491,8 @@ object HttpClients {
         sharedPool?.let { builder.connectionPool(it) }
         sharedDispatcher?.let { builder.dispatcher(it) }
         val okHttpClient = builder.build()
-        // 固定 10，对齐 515edad：首页/详情加载并发不能被设置调低
-        okHttpClient.dispatcher.maxRequestsPerHost = 10
+        // 加载并发：设置项生效，下限 10（对齐 515edad 的固定 10）
+        okHttpClient.dispatcher.maxRequestsPerHost = playConnections().coerceAtLeast(10)
 
         defaultClient = okHttpClient
 

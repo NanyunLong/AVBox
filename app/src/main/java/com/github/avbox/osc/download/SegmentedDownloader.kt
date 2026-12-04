@@ -36,9 +36,14 @@ data class DownloadTask(
  */
 class SegmentedDownloader(
     private val rootDir: File,
-    // 直链分片并发 = 并发连接数。对齐 515edad（实测最快那版）：8。
-    private val threadCount: Int = 8,
 ) {
+    // 直链分片并发 = 并发连接数。每次读设置，改完立即生效（不用重启）。
+    // 默认 8 对齐 515edad（实测最快那版）。
+    private val threadCount: Int
+        get() = com.github.avbox.osc.util.KV.get(
+            com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
+            com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
+        ).coerceIn(2, 16)
 
     private val tasks = ConcurrentHashMap<String, DownloadTask>()
     private val stops = ConcurrentHashMap<String, AtomicBoolean>()
