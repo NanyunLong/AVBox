@@ -105,7 +105,8 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
         com.github.avbox.osc.util.DiagLog.i(
             "GEST",
             "session inPlayback=${session.inPlayback} pipMode=${session.pipMode} previewMode=${session.previewMode} locked=${session.locked} " +
-                "verticalDisabled=${session.verticalSlidingDisabled} gestureEnabled=${session.gestureEnabled} fullScreen=${session.fullScreen}",
+                "verticalDisabled=${session.verticalSlidingDisabled} gestureEnabled=${session.gestureEnabled} fullScreen=${session.fullScreen} " +
+                "edge=${session.edge} h=${session.height} w=${session.width} downY=$downY x=$x bandPx=${bottomGestureBandPx(activity)}",
         )
         return session
     }

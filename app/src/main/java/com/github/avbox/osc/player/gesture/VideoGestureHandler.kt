@@ -87,7 +87,10 @@ class VideoGestureHandler(
         this.longPressed = false
 
         if (session.locked) return GestureVerdict.CLAIMED
-        if (session.edge) return GestureVerdict.IGNORE
+        if (session.edge) {
+            com.github.avbox.osc.util.DiagLog.i("GEST", "verdict IGNORE (bottom band) downY=$y h=${session.height} x=$x")
+            return GestureVerdict.IGNORE
+        }
         return GestureVerdict.CLAIMED
     }
 
