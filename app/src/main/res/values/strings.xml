@@ -505,6 +505,13 @@
     <string name="settings_long_press_speed">长按倍速</string>
     <string name="settings_buffer_time">缓冲时间</string>
     <string name="settings_search_threads">搜索线程</string>
+    <string name="settings_group_threads">线程设置</string>
+    <string name="settings_download_tasks">同时下载任务数</string>
+    <string name="settings_download_tasks_sub">同时进行的下载任务数量</string>
+    <string name="settings_download_threads">单任务下载线程</string>
+    <string name="settings_download_threads_sub">每个任务的分片并发，改后新任务生效</string>
+    <string name="settings_play_connections">加载并发连接</string>
+    <string name="settings_play_connections_sub">播放与页面加载的并发连接数，重启应用后生效</string>
 
     <string name="settings_group_play_picture">内核与画面</string>
     <string name="settings_group_play_behavior">播放行为</string>

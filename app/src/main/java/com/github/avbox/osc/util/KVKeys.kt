@@ -91,6 +91,10 @@ object KVKeys {
     const val MUSIC_AUTO_OPEN_PAGE = "music_auto_open_page"
     const val SEARCH_THREADS = "search_threads"
     const val SEARCH_THREADS_DEFAULT = 32
+    const val DOWNLOAD_THREADS = "download_threads"
+    const val DOWNLOAD_THREADS_DEFAULT = 8
+    const val PLAY_CONNECTIONS = "play_connections"
+    const val PLAY_CONNECTIONS_DEFAULT = 16
     const val LONG_PRESS_SPEED = "long_press_speed"
     const val LONG_PRESS_SPEED_DEFAULT = 3
     const val BUFFER_TIMES = "buffer_times"

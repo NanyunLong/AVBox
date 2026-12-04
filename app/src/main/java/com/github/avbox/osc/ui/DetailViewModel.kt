@@ -1316,9 +1316,16 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         viewModelScope.launch(Dispatchers.IO) {
             var ok = 0
             var fail = 0
+            var firstQueuedKey: String? = null
             positions.forEach { idx ->
                 val series = list.getOrNull(idx) ?: return@forEach
                 val epName = series.name ?: (idx + 1).toString()
+                // 用户中途删除本轮任务（测试后删除）时中止剩余解析，不再继续入队
+                val fk = firstQueuedKey
+                if (fk != null && OfflineStore.stateOf(fk) == TaskState.CANCELED) {
+                    AppLog.i("echo-cache enqueue aborted: user deleted $fk")
+                    return@forEach
+                }
                 // 单集解析加 20s 超时：spider 卡住会让整个 onDone 永不回调，
                 // UI 停在"正在解析"且无失败提示（实测同一源不同剧表现不一的根源之一）
                 val resolved = runCatching {
@@ -1331,7 +1338,10 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                     AppLog.i("echo-cache resolve failed/timeout: $name / $epName")
                 } else {
                     val queued = OfflineStore.enqueue(name, epName, resolved.url, resolved.headers)
-                    if (queued.isNotEmpty()) ok++ else fail++
+                    if (queued.isNotEmpty()) {
+                        if (firstQueuedKey == null) firstQueuedKey = queued
+                        ok++
+                    } else fail++
                 }
             }
             withContext(Dispatchers.Main) { onDone(ok, fail) }

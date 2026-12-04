@@ -47,6 +47,13 @@
     <string name="dialog_api_url_hint">請輸入 API 地址</string>
     <string name="live_repo_entry_not_deletable">倉庫列表來自倉庫地址，不能單獨刪除</string>
     <string name="settings_search_threads">搜尋線程</string>
+    <string name="settings_group_threads">線程設置</string>
+    <string name="settings_download_tasks">同時下載任務數</string>
+    <string name="settings_download_tasks_sub">同時進行的下載任務數量</string>
+    <string name="settings_download_threads">單任務下載線程</string>
+    <string name="settings_download_threads_sub">每個任務的分片並發，改後新任務生效</string>
+    <string name="settings_play_connections">加載並發連接</string>
+    <string name="settings_play_connections_sub">播放與頁面加載的並發連接數，重啟應用後生效</string>
     <string name="settings_github">訪問 GitHub 儲存庫</string>
     <string name="settings_github_subtitle">訪問項目原始碼儲存庫</string>
     <string name="settings_app_tagline">一款開源的視頻播放器</string>

@@ -57,7 +57,13 @@ object OfflineStore {
         appContext = ctx
         val root = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, ROOT)
         root.mkdirs()
-        val d = SegmentedDownloader(root)
+        val d = SegmentedDownloader(
+            root,
+            com.github.avbox.osc.util.KV.get(
+                com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
+                com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
+            ).coerceIn(2, 16),
+        )
         downloader = d
         _episodes.value = readIndex(root)
         restoreTasks(d)

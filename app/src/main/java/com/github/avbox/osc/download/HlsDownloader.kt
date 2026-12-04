@@ -27,7 +27,13 @@ data class HlsPlaylist(
     val totalDurationSec: Double get() = segments.sumOf { it.durationSec }
 }
 
-class HlsDownloader(private val headers: Map<String, String>) {
+class HlsDownloader(
+    private val headers: Map<String, String>,
+    private val concurrency: Int = com.github.avbox.osc.util.KV.get(
+        com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
+        com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
+    ).coerceIn(2, 16),
+) {
 
     fun isHls(url: String, contentType: String? = null): Boolean {
         val lower = url.lowercase()

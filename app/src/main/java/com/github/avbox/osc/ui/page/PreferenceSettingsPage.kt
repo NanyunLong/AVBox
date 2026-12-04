@@ -55,6 +55,22 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     var sliderSpeed by remember(uiConfig.longPressSpeed) { mutableStateOf(uiConfig.longPressSpeed) }
     var sliderBuffer by remember(playbackConfig.bufferTimes) { mutableStateOf(playbackConfig.bufferTimes) }
     var sliderThreads by remember(searchConfig.searchThreads) { mutableStateOf(searchConfig.searchThreads) }
+    // 线程设置组：下载任务数 / 单任务线程 / 加载并发
+    var sliderDownloadTasks by remember {
+        mutableStateOf(
+            com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 4),
+        )
+    }
+    var sliderDownloadThreads by remember {
+        mutableStateOf(
+            com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS, com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT),
+        )
+    }
+    var sliderPlayConnections by remember {
+        mutableStateOf(
+            com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT),
+        )
+    }
     var danmuApiDialog by remember { mutableStateOf(false) }
     var subtitleApiDialog by remember { mutableStateOf(false) }
     var aiBaseDialog by remember { mutableStateOf(false) }
@@ -304,7 +320,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         },
                     )
                 }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
+                SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSliderRow(
                         title = stringResource(R.string.settings_buffer_time),
                         leadingIconRes = R.drawable.ic_pref_buffer_time,
@@ -320,7 +336,10 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         },
                     )
                 }
-                SettingsCard(SettingsCardPosition.LAST) {
+            }
+
+            SettingsGroup(title = stringResource(R.string.settings_group_threads)) {
+                SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSliderRow(
                         title = stringResource(R.string.settings_search_threads),
                         leadingIconRes = R.drawable.ic_pref_search_threads,
@@ -332,6 +351,57 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         onValueChangeFinished = {
                             if (sliderThreads != searchConfig.searchThreads) {
                                 SearchSettingsState.searchThreads = sliderThreads
+                            }
+                        },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsSliderRow(
+                        title = stringResource(R.string.settings_download_tasks),
+                        subtitle = stringResource(R.string.settings_download_tasks_sub),
+                        leadingIconRes = R.drawable.ic_pref_download_tasks,
+                        value = sliderDownloadTasks.toFloat(),
+                        valueText = "$sliderDownloadTasks",
+                        valueRange = 1f..6f,
+                        steps = 4,
+                        onValueChange = { sliderDownloadTasks = it.roundToInt().coerceIn(1, 6) },
+                        onValueChangeFinished = {
+                            if (sliderDownloadTasks != com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 4)) {
+                                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, sliderDownloadTasks)
+                            }
+                        },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsSliderRow(
+                        title = stringResource(R.string.settings_download_threads),
+                        subtitle = stringResource(R.string.settings_download_threads_sub),
+                        leadingIconRes = R.drawable.ic_pref_download_threads,
+                        value = sliderDownloadThreads.toFloat(),
+                        valueText = "$sliderDownloadThreads",
+                        valueRange = 2f..16f,
+                        steps = 6,
+                        onValueChange = { sliderDownloadThreads = ((it - 2) / 2).roundToInt() * 2 + 2 },
+                        onValueChangeFinished = {
+                            if (sliderDownloadThreads != com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS, com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT)) {
+                                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS, sliderDownloadThreads)
+                            }
+                        },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsSliderRow(
+                        title = stringResource(R.string.settings_play_connections),
+                        subtitle = stringResource(R.string.settings_play_connections_sub),
+                        leadingIconRes = R.drawable.ic_pref_play_connections,
+                        value = sliderPlayConnections.toFloat(),
+                        valueText = "$sliderPlayConnections",
+                        valueRange = 4f..32f,
+                        steps = 6,
+                        onValueChange = { sliderPlayConnections = ((it - 4) / 4).roundToInt() * 4 + 4 },
+                        onValueChangeFinished = {
+                            if (sliderPlayConnections != com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT)) {
+                                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, sliderPlayConnections)
                             }
                         },
                     )

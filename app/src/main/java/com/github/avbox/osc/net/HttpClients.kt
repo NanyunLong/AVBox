@@ -107,11 +107,16 @@ object HttpClients {
 
         builder.dns(CachingDns(CustomDns()))
         // 视频分片会并发拉多个 Range，连接池与并发上限直接影响首帧速度
+        // 加载并发连接可调（设置→线程设置），默认 16；per-host 上限直接影响首帧/页面加载速度
+        val conns = com.github.avbox.osc.util.KV.get(
+            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS,
+            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT,
+        ).coerceIn(4, 32)
         builder.connectionPool(okhttp3.ConnectionPool(32, 5, java.util.concurrent.TimeUnit.MINUTES))
         builder.dispatcher(
             okhttp3.Dispatcher().apply {
                 maxRequests = 64
-                maxRequestsPerHost = 16
+                maxRequestsPerHost = conns
             },
         )
         ItvClient = Probe.call("boot:httpItvClient") { builder.build() }
@@ -409,6 +414,16 @@ object HttpClients {
             },
         )
         val client = builder.build()
+        val conns = com.github.avbox.osc.util.KV.get(
+            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS,
+            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT,
+        ).coerceIn(4, 32)
+        builder.dispatcher(
+            okhttp3.Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = conns
+            },
+        )
         downloadClientInternal = client
         return client
     }
@@ -445,7 +460,11 @@ object HttpClients {
         sharedPool?.let { builder.connectionPool(it) }
         sharedDispatcher?.let { builder.dispatcher(it) }
         val okHttpClient = builder.build()
-        okHttpClient.dispatcher.maxRequestsPerHost = 10
+        okHttpClient.dispatcher.maxRequestsPerHost =
+            com.github.avbox.osc.util.KV.get(
+                com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS,
+                com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT,
+            ).coerceIn(4, 32)
 
         defaultClient = okHttpClient
 

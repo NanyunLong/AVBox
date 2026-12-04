@@ -211,6 +211,7 @@ fun SettingsSliderRow(
     steps: Int = 0,
     valueText: String? = null,
     leadingIconRes: Int? = null,
+    subtitle: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -239,6 +240,16 @@ fun SettingsSliderRow(
                     )
                 }
             }
+        }
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            )
         }
         Slider(
             value = value,
