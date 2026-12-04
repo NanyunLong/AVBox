@@ -13,6 +13,8 @@ data class DanmuSettingsConfig(
     val sizeScale: Float,
     val randomColor: Boolean,
     val api: String,
+    val appId: String,
+    val appSecret: String,
 )
 
 object DanmuSettingsState {
@@ -35,6 +37,8 @@ object DanmuSettingsState {
         sizeScale = clamp(KV.get(KVKeys.DANMU_SIZE_SCALE, 0.8f), 0.6f, 2.0f),
         randomColor = KV.get(KVKeys.DANMU_RANDOM_COLOR, false),
         api = KV.get(KVKeys.DANMU_API, ""),
+        appId = KV.get(KVKeys.DANMU_DDP_APP_ID, ""),
+        appSecret = KV.get(KVKeys.DANMU_DDP_SECRET, ""),
     )
 
     var open: Boolean
@@ -88,6 +92,20 @@ object DanmuSettingsState {
             KV.put(KVKeys.DANMU_API, value)
             KV.delete(KVKeys.DANMU_API_USE_DEFAULT)
             current = current.copy(api = value)
+        }
+
+    var appId: String
+        get() = current.appId
+        set(value) {
+            KV.put(KVKeys.DANMU_DDP_APP_ID, value)
+            current = current.copy(appId = value)
+        }
+
+    var appSecret: String
+        get() = current.appSecret
+        set(value) {
+            KV.put(KVKeys.DANMU_DDP_SECRET, value)
+            current = current.copy(appSecret = value)
         }
 
     fun reset() {

@@ -72,6 +72,8 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
         )
     }
     var danmuApiDialog by remember { mutableStateOf(false) }
+    var ddpAppIdDialog by remember { mutableStateOf(false) }
+    var ddpSecretDialog by remember { mutableStateOf(false) }
     var subtitleApiDialog by remember { mutableStateOf(false) }
     var aiBaseDialog by remember { mutableStateOf(false) }
     var aiKeyDialog by remember { mutableStateOf(false) }
@@ -292,6 +294,22 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         leadingIconRes = R.drawable.ic_pref_danmu_api,
                         valueText = stringResource(if (danmuConfig.api.isEmpty()) R.string.common_not_set else R.string.common_set),
                         onClick = { danmuApiDialog = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "弹弹play AppId",
+                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        valueText = if (danmuConfig.appId.isEmpty()) stringResource(R.string.common_not_set) else danmuConfig.appId,
+                        onClick = { ddpAppIdDialog = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "弹弹play 密钥",
+                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        valueText = if (danmuConfig.appSecret.isEmpty()) stringResource(R.string.common_not_set) else stringResource(R.string.common_set),
+                        onClick = { ddpSecretDialog = true },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
@@ -529,6 +547,28 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
             onConfirm = { text ->
                 DanmuSettingsState.api = text
                 danmuApiDialog = false
+            },
+        )
+    }
+    if (ddpAppIdDialog) {
+        TextEditDialog(
+            title = "弹弹play AppId",
+            initialText = danmuConfig.appId,
+            onDismiss = { ddpAppIdDialog = false },
+            onConfirm = { text ->
+                DanmuSettingsState.appId = text.trim()
+                ddpAppIdDialog = false
+            },
+        )
+    }
+    if (ddpSecretDialog) {
+        TextEditDialog(
+            title = "弹弹play 密钥",
+            initialText = danmuConfig.appSecret,
+            onDismiss = { ddpSecretDialog = false },
+            onConfirm = { text ->
+                DanmuSettingsState.appSecret = text.trim()
+                ddpSecretDialog = false
             },
         )
     }

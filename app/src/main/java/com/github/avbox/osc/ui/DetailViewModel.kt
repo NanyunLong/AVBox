@@ -1322,7 +1322,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                 val epName = series.name ?: (idx + 1).toString()
                 // 用户中途删除本轮任务（测试后删除）时中止剩余解析，不再继续入队
                 val fk = firstQueuedKey
-                if (fk != null && OfflineStore.stateOf(fk) == TaskState.CANCELED) {
+                if (fk != null && OfflineStore.stateOf(fk) == com.github.avbox.osc.download.TaskState.CANCELED) {
                     AppLog.i("echo-cache enqueue aborted: user deleted $fk")
                     return@forEach
                 }

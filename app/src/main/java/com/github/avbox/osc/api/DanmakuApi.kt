@@ -132,7 +132,7 @@ class DanmakuApi {
             if (!result.isBuiltIn) return result.url
             return withContext(Dispatchers.IO) {
                 val body = try {
-                    requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), result.url, TAG), seq, true)
+                    requestText(signedCall(result.url, null), seq, true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (th: Throwable) {
@@ -185,7 +185,7 @@ class DanmakuApi {
                         val searchUrl = baseUrl + "/api/v2/search/episodes?anime=" + encode(simpleName)
                         com.github.avbox.osc.util.DiagLog.i("DANMU", "list try=$attempt url=$searchUrl")
                         val body = requestText(
-                            OkHttp.newCall(OkHttp.client(BUILTIN_LIST_TIMEOUT), searchUrl, TAG),
+                            signedCall(searchUrl, null),
                             seq,
                             true,
                         )
@@ -247,7 +247,7 @@ class DanmakuApi {
             var attempt = 0
             while (true) {
                 try {
-                    return requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), url, TAG), seq)
+                    return requestText(signedCall(url, null), seq)
                 } catch (e: IOException) {
                     ensureCurrent(seq)
                     if (attempt >= BUILTIN_MAX_RETRY) throw e
@@ -262,7 +262,7 @@ class DanmakuApi {
             val searchUrl = baseUrl + "/api/v2/search/anime?keyword=" + encode(name)
             AppLog.i("echo-danmaku builtin search anime: " + searchUrl)
             val body = try {
-                requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), searchUrl, TAG), seq)
+                requestText(signedCall(searchUrl, null), seq)
             } catch (e: IOException) {
                 AppLog.e("echo-danmaku builtin anime error: " + e.message)
                 return null
@@ -280,7 +280,7 @@ class DanmakuApi {
         private suspend fun loadBuiltinBangumi(baseUrl: String, animeId: String, episode: String, seq: Int): String? {
             val bangumiUrl = baseUrl + "/api/v2/bangumi/" + animeId
             val body = try {
-                requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), bangumiUrl, TAG), seq)
+                requestText(signedCall(bangumiUrl, null), seq)
             } catch (e: IOException) {
                 AppLog.e("echo-danmaku builtin bangumi error: " + e.message)
                 return null
@@ -304,7 +304,7 @@ class DanmakuApi {
                     ", episodeId: " + episodeMatch.id)
             AppLog.i("echo-danmaku builtin comment: " + commentUrl)
             val body = try {
-                requestText(OkHttp.newCall(OkHttp.client(BUILTIN_TIMEOUT), commentUrl, TAG), seq)
+                requestText(signedCall(commentUrl, null), seq)
             } catch (e: IOException) {
                 AppLog.e("echo-danmaku builtin comment error: " + e.message)
                 return null
@@ -361,12 +361,39 @@ class DanmakuApi {
             var name = Trans.t2s(name ?: "") ?: ""
             var episode = Trans.t2s(episode ?: "") ?: ""
             if (hasPlaceholder(apiUrl)) {
-                return OkHttp.newCall(fillPlaceholders(apiUrl, name, episode), TAG)
+                return signedCall(fillPlaceholders(apiUrl, name, episode), null)
             }
             val params = ArrayMap<String, String>()
             params["name"] = name
             params["episode"] = episode
-            return OkHttp.newCall(apiUrl, OkHttp.toBody(params), TAG)
+            return signedCall(apiUrl, OkHttp.toBody(params))
+        }
+
+        /**
+         * 弹弹play 官方 API（api.dandanplay.net）需要签名：
+         * X-AppId / X-Timestamp（Unix 秒）/ X-Signature = Base64(HMAC-SHA256(AppSecret, AppId + Timestamp))。
+         * 配置了 AppId+Secret 时对 dandanplay.net 请求自动加签；未配置或第三方实例不加。
+         */
+        private fun signedCall(url: String, body: okhttp3.RequestBody?): Call {
+            val appId = DanmuSettingsState.appId.trim()
+            val secret = DanmuSettingsState.appSecret.trim()
+            val needSign = appId.isNotEmpty() && secret.isNotEmpty() &&
+                url.contains("dandanplay.net", ignoreCase = true)
+            val builder = okhttp3.Request.Builder().url(url).tag(TAG)
+            if (body != null) builder.post(body)
+            if (needSign) {
+                val ts = (System.currentTimeMillis() / 1000L).toString()
+                val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+                mac.init(javax.crypto.spec.SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+                val sign = android.util.Base64.encodeToString(
+                    mac.doFinal((appId + ts).toByteArray(Charsets.UTF_8)),
+                    android.util.Base64.NO_WRAP,
+                )
+                builder.header("X-AppId", appId)
+                builder.header("X-Timestamp", ts)
+                builder.header("X-Signature", sign)
+            }
+            return OkHttp.client().newCall(builder.build())
         }
 
         @JvmStatic
