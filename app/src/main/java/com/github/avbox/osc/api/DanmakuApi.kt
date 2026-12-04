@@ -318,14 +318,18 @@ class DanmakuApi {
                 requestText(signedCall(commentUrl, null), seq)
             } catch (e: IOException) {
                 AppLog.e("echo-danmaku builtin comment error: " + e.message)
+                com.github.avbox.osc.util.DiagLog.e("DANMU", "comment io fail url=$commentUrl", e)
                 return null
             }
+            com.github.avbox.osc.util.DiagLog.i("DANMU", "comment body len=${body.length} head=${body.take(300)}")
             val xml = try {
                 commentJsonToXml(body)
             } catch (th: Throwable) {
                 AppLog.e("echo-danmaku builtin comment parse error: " + th.message)
+                com.github.avbox.osc.util.DiagLog.e("DANMU", "comment parse fail", th)
                 return null
             }
+            com.github.avbox.osc.util.DiagLog.i("DANMU", "comment xml len=${xml.length}")
             return xml.ifEmpty { null }
         }
 

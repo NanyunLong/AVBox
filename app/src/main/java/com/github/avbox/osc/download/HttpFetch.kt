@@ -70,6 +70,10 @@ object HttpFetch {
             )
             .sslSocketFactory(sslContext.socketFactory, trustManager)
             .hostnameVerifier { _, _ -> true }
+            // 强制 HTTP/1.1：OkHttp 默认对同 host 并发请求复用单条 HTTP/2 连接多路复用，
+            // CDN 按 HTTP/2 流数限流，一掐就全断（stream was reset: CANCEL = RST_STREAM）。
+            // 实测同源 HTTP/1.1 多连接 8 并发 14.2MB/s，HTTP/2 多路复用只有 6MB/s。
+            .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
             .build()
     }
 

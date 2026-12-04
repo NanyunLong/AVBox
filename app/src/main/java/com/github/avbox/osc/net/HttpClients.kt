@@ -434,6 +434,9 @@ object HttpClients {
                 maxRequestsPerHost = conns * 2
             },
         )
+        // 强制 HTTP/1.1：下载多线程分片各自独立连接，避开 HTTP/2 多路复用被 CDN 掐流
+        // （stream was reset: CANCEL）。实测同源 8 并发 14.2MB/s vs HTTP/2 6MB/s。
+        builder.protocols(listOf(okhttp3.Protocol.HTTP_1_1))
         // 信任所有证书（部分源 SSL 证书主机名不匹配）
         runCatching {
             val trustManager = object : javax.net.ssl.X509TrustManager {
