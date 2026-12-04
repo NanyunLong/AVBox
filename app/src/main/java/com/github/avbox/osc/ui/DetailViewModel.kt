@@ -1312,12 +1312,12 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     fun cacheEpisodesResolved(positions: Collection<Int>, onDone: (ok: Int, fail: Int) -> Unit) {
         val info = vodInfo ?: run {
             com.github.avbox.osc.util.DiagLog.i("CACHE", "cache resolve abort: no vodInfo")
-            withContext(Dispatchers.Main) { onDone(0, 0) }
+            onDone(0, 0)
             return
         }
         val list = info.seriesMap?.get(info.playFlag) ?: run {
             com.github.avbox.osc.util.DiagLog.i("CACHE", "cache resolve abort: no seriesMap")
-            withContext(Dispatchers.Main) { onDone(0, 0) }
+            onDone(0, 0)
             return
         }
         val name = info.name ?: return
