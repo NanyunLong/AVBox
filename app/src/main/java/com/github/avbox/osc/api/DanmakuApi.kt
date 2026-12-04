@@ -85,7 +85,15 @@ class DanmakuApi {
         @JvmStatic
         suspend fun search(name: String?, episode: String?): String? {
             val apiUrl = getApiUrl()
-            if (TextUtils.isEmpty(apiUrl)) return null
+            com.github.avbox.osc.util.DiagLog.i(
+                "DANMU",
+                "search start name=$name ep=$episode api=$apiUrl useDefault=${isUseDefault()} " +
+                    "open=${DanmuSettingsState.config.open} appId=${if (DanmuSettingsState.appId.isEmpty()) "none" else "set"}"
+            )
+            if (TextUtils.isEmpty(apiUrl)) {
+                com.github.avbox.osc.util.DiagLog.i("DANMU", "search abort: empty api url")
+                return null
+            }
             val seq = nextSearch()
             return withContext(Dispatchers.IO) {
                 try {

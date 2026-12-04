@@ -151,6 +151,7 @@ class HlsDownloader(
             var skipped = 0
             // 动态并发窗口：失败变多说明可能被 CDN 限流，自动减半收缩，避免死扛高并发继续被拒。
             var window = HLS_CONCURRENCY
+            var sinceShrink = 0
             val pending = HashMap<Int, Future<Result>>()
             var submitted = 0
             while (nextWrite < segments.size || pending.isNotEmpty()) {
@@ -177,11 +178,17 @@ class HlsDownloader(
                 nextWrite++
                 if (result == null) {
                     skipped++
-                    if (window > 2) {
-                        window = (window / 2).coerceAtLeast(2)
+                    if (window > 4) {
+                        window = (window / 2).coerceAtLeast(4)
                         com.github.avbox.osc.util.DiagLog.i("CACHE", "hls shrink concurrency to $window")
                     }
                     continue
+                }
+                // 连续成功若干片后逐步回升到设置并发，避免一次抖动永久降速
+                if (++sinceShrink >= 20 && window < HLS_CONCURRENCY) {
+                    window = (window * 2).coerceAtMost(HLS_CONCURRENCY)
+                    sinceShrink = 0
+                    com.github.avbox.osc.util.DiagLog.i("CACHE", "hls restore concurrency to $window")
                 }
                 out.write(result.data)
                 val now = total.addAndGet(result.data.size.toLong())

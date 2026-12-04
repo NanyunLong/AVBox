@@ -554,7 +554,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
         TextEditDialog(
             title = "弹弹play AppId",
             initialText = danmuConfig.appId,
-            placeholder = "请输入弹弹play AppId，如 a8e65rvxi5",
+            placeholder = "请输入弹弹play AppId",
             onDismiss = { ddpAppIdDialog = false },
             onConfirm = { text ->
                 DanmuSettingsState.appId = text.trim()
@@ -566,7 +566,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
         TextEditDialog(
             title = "弹弹play 密钥",
             initialText = danmuConfig.appSecret,
-            placeholder = "请输入密钥管理页「应用密钥 1」的完整值",
+            placeholder = "请输入弹弹play 应用密钥",
             onDismiss = { ddpSecretDialog = false },
             onConfirm = { text ->
                 DanmuSettingsState.appSecret = text.trim()

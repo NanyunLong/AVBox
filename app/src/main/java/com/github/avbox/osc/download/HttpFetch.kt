@@ -28,7 +28,18 @@ object HttpFetch {
      * callTimeout 到点强制失败 → 上层重试，不无限卡。
      */
     private val hlsClient by lazy {
-        client.newBuilder().callTimeout(45, TimeUnit.SECONDS).build()
+        client.newBuilder()
+            .callTimeout(45, TimeUnit.SECONDS)
+            // 独立连接池与调度器：缓存分片不能和播放器共用 per-host 上限，
+            // 否则多任务并发缓存时分片请求大量排队（实测 50MB/s 掉到几百 KB/s）。
+            .connectionPool(okhttp3.ConnectionPool(64, 5, TimeUnit.MINUTES))
+            .dispatcher(
+                okhttp3.Dispatcher().apply {
+                    maxRequests = 128
+                    maxRequestsPerHost = 64
+                },
+            )
+            .build()
     }
 
     private val fallbackClient: OkHttpClient by lazy {
