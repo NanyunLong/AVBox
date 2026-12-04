@@ -247,6 +247,27 @@ object HttpClients {
         Thread({ buildDohClient(selector, ips) }, "http-doh-init").start()
     }
 
+    /**
+     * 设置「加载并发连接」改完即时生效：重建 itvClient/defaultClient，
+     * 否则要重启 App 才生效（per-host 是建 client 时定下的）。
+     */
+    @JvmStatic
+    @Synchronized
+    fun rebuildForConnections() {
+        runCatching {
+            // 先重建 DoH（itvClient 用 CustomDns→dnsOverHttps）
+            initDnsOverHttps()
+            // 重建 defaultClient（它被 OkHttp.baseClientProvider 引用，spider 全走它）
+            init()
+            // 重建 itvClient
+            initExoOkHttpClient()
+            // 清掉 OkHttp 缓存的旧 client
+            com.github.catvod.net.OkHttp.resetClient()
+            // 下载 client 也重建（它的 per-host 跟随下载线程设置）
+            downloadClientInternal = null
+        }
+    }
+
     /** 设置切换 DoH 后即时重建，无需重启（对齐设置页「即时生效」承诺）。 */
     @JvmStatic
     fun rebuildDoh() {

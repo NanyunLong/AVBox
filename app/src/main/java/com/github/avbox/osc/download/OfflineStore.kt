@@ -49,7 +49,8 @@ object OfflineStore {
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
 
     private val maxConcurrent: Int
-        get() = com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 4).coerceIn(1, 5)
+        // 上限 6，与设置页滑块 range 1..6 一致（原来 coerceIn(1,5)，第 6 档选了无效）
+        get() = com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 4).coerceIn(1, 6)
 
     fun init(context: Context) {
         if (appContext != null) return

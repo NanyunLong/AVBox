@@ -338,7 +338,9 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     private val candidateKeys = HashSet<String>()
     private val triedKeys = HashSet<String>()
     private val usedSourceKeys = HashSet<String>()
-    private val semaphore = Semaphore(SOURCE_SEARCH_CONCURRENCY)
+    // 详情页多源搜索并发：跟随设置「搜索线程」（下限 16，保证 31 个源基本一批跑完）。
+    // 原先固定 16 不跟设置，用户调搜索线程对详情页无效。
+    private val semaphore = Semaphore(detailSearchConcurrency())
     private val pendingSearchDone = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val searchCaller = SourceViewModel()
     private var fallbackKeepCurrentDetail = false
@@ -1673,9 +1675,12 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         private const val DETAIL_FALLBACK_DETAIL_TIMEOUT_MS = 6000L
         private const val DETAIL_RETRY_DELAY_MS = 700L
         private const val SOURCE_SEARCH_TIMEOUT_MS = 30_000L
-        // 详情页多源搜索并发：31 个源用 6 并发要分 5-6 批，每批等最慢的源，
-        // 总耗时被拖到 6 秒+（实测「有的快有的慢」）。提到 16，一批就跑完。
-        private const val SOURCE_SEARCH_CONCURRENCY = 16
+        /** 详情页源搜索并发：跟随设置「搜索线程」，下限 16、上限 64。 */
+        private fun detailSearchConcurrency(): Int =
+            com.github.avbox.osc.util.KV.get(
+                com.github.avbox.osc.util.KVKeys.SEARCH_THREADS,
+                com.github.avbox.osc.util.KVKeys.SEARCH_THREADS_DEFAULT,
+            ).coerceIn(16, 64)
 
         private const val SOURCE_SEARCH_TOTAL_BUDGET_MS = 25_000L
 

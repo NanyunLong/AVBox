@@ -438,6 +438,8 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         onValueChangeFinished = {
                             if (sliderPlayConnections != com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT)) {
                                 com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, sliderPlayConnections)
+                                // 即时生效：重建 client 让新 per-host 立刻起作用（原来要重启 App）
+                                runCatching { com.github.avbox.osc.net.HttpClients.rebuildForConnections() }
                             }
                         },
                     )
