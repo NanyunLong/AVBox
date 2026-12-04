@@ -232,11 +232,10 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
     LaunchedEffect(enteringFullscreen, exitingFullscreen) {
         if (!enteringFullscreen && !exitingFullscreen) return@LaunchedEffect
         kotlinx.coroutines.delay(1500)
-        val snapshot = slideState()
-        if (snapshot.entering) {
+        if (enteringFullscreen) {
             com.github.avbox.osc.util.DiagLog.i("GEST", "watchdog force entryFinished")
             vm.onEntrySlideFinished()
-        } else if (snapshot.exiting) {
+        } else if (exitingFullscreen) {
             com.github.avbox.osc.util.DiagLog.i("GEST", "watchdog force exitFinished")
             vm.onExitSlideFinished()
         }
