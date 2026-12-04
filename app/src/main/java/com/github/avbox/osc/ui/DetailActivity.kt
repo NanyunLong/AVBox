@@ -576,18 +576,11 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     override fun onStop() {
-        // 叉掉 PiP 窗口的判定：pipMode 标志还是 true 说明窗口被关闭。
-        // - 叉掉：系统直接 onStop，不回调 onPictureInPictureModeChanged(false)，pipMode 仍为 true
-        // - 扩大：先回调 onPictureInPictureModeChanged(false) 把 pipMode 置 false，再 onResume，
-        //         Activity 保持可见不触发 onStop，因此这里不会误停
-        // 叉掉画中画：无条件停掉引擎（releaseEngineNow 直接 release 真正的播放器内核，
-        // 不经过 stopForExitFullscreen 的 hasClaimedPlayback() 挡板——叉掉时 claim 状态不可靠，
-        // 曾导致引擎从没释放、声音继续后台播放）。
-        if (playContainer?.uiState()?.pipMode == true) {
-            AppLog.i("echo-pip closed via onStop: stop playback")
-            stopPlaybackForPipClosed()
-            finish()
-        }
+        // 叉掉 PiP 的引擎清理全部交给 onDestroy 兜底（同样以 pipMode=true 为条件）。
+        // 这里不杀引擎：home 进入 PiP 的过渡期，部分 ROM 会瞬时回调 onStop，
+        // 此时 pipMode 已被 tryEnterPip 置 true——在此误杀引擎会导致小窗内
+        // 重新解析/重连（实测 home 进小窗必现）。叉掉小窗时 Activity 必然销毁，
+        // onDestroy 的兜底逻辑（stopPlaybackForPipClosed + releaseEngineNow）足够。
         super.onStop()
     }
 
@@ -603,6 +596,7 @@ class DetailActivity : BaseActivity(), PageHost {
         // 已把 pipMode 置 false），只有叉掉 PiP 才会带着 pipMode=true 走到 onDestroy。
         // 无条件 releaseEngineNow() 直接释放真正的播放器内核，杜绝后台出声。
         if (playContainer?.uiState()?.pipMode == true) {
+            com.github.avbox.osc.util.DiagLog.i("PIP", "pip closed via onDestroy: release engine")
             AppLog.i("echo-pip closed via onDestroy: stop playback")
             stopPlaybackForPipClosed()
         }
