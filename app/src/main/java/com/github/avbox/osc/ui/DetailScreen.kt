@@ -205,23 +205,45 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
     LaunchedEffect(enteringFullscreen, exitingFullscreen) {
         when {
             exitingFullscreen -> {
+                com.github.avbox.osc.util.DiagLog.i("GEST", "slide exiting start")
                 slideAnim.animateTo(0f, tween(EntrySlideDurationMs, easing = FastOutSlowInEasing))
                 try {
                     vm.onExitSlideFinished()
+                    com.github.avbox.osc.util.DiagLog.i("GEST", "slide exiting finished")
                 } finally {
                     activity.settleRotationAfterExit()
                 }
             }
 
             enteringFullscreen -> {
+                com.github.avbox.osc.util.DiagLog.i("GEST", "slide entering start")
                 activity.settleRotationAfterExit()
                 slideAnim.animateTo(1f, tween(EntrySlideDurationMs, easing = FastOutSlowInEasing))
                 vm.onEntrySlideFinished()
+                com.github.avbox.osc.util.DiagLog.i("GEST", "slide entering finished")
             }
         }
     }
 
+    // 看门狗：陀螺仪旋转/PiP 会打断滑入滑出动画，animateTo 被取消后
+    // onEntrySlideFinished/onExitSlideFinished 不会执行，entering/exiting 永久卡 true，
+    // inTransition=true → touchBlocked=true → 手势与控件全部失灵（跳过片头除外）。
+    // 进入 transition 后 1.5s 仍未结束就强制复位，保证任何卡死都能自愈。
+    LaunchedEffect(enteringFullscreen, exitingFullscreen) {
+        if (!enteringFullscreen && !exitingFullscreen) return@LaunchedEffect
+        kotlinx.coroutines.delay(1500)
+        val snapshot = slideState()
+        if (snapshot.entering) {
+            com.github.avbox.osc.util.DiagLog.i("GEST", "watchdog force entryFinished")
+            vm.onEntrySlideFinished()
+        } else if (snapshot.exiting) {
+            com.github.avbox.osc.util.DiagLog.i("GEST", "watchdog force exitFinished")
+            vm.onExitSlideFinished()
+        }
+    }
+
     LaunchedEffect(inTransition, container) {
+        com.github.avbox.osc.util.DiagLog.i("GEST", "touchBlocked=$inTransition entering=$enteringFullscreen exiting=$exitingFullscreen")
         activity.setPlayerTouchBlocked(inTransition)
     }
 
