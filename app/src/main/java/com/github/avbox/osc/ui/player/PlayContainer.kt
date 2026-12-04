@@ -163,9 +163,11 @@ class PlayContainer(activity: Activity) : FrameLayout(activity), CustomAdapt, Pl
         resumeFromPip = false
         hostSuspended = false
         reattachIfOwnedByOther()
-        // 画中画扩大回前台：surface 一直attached，只是尺寸变化，重建渲染视图会导致
-        // surface 销毁重建 → 闪屏，内核检测到 surface 变化还会换源重连。跳过重建。
-        if (resumedFromBackground && !fromPip) rebuildRenderViewAfterBackground()
+        // 渲染视图重建会黑屏/重新加载（用户感知为重连）。跳过场景：
+        // - fromPip：扩大回前台，surface 只是改尺寸
+        // - pipMode=true：home 进小窗时系统会回调 onResume（PiP 内 Activity resumed），
+        //   hostSuspended=true 且 fromPip=false，不挡就会重建渲染视图 → 小窗内重连
+        if (resumedFromBackground && !fromPip && !uiState().pipMode) rebuildRenderViewAfterBackground()
         engine?.consumeServiceLostKeep(ownsEngineContent())
         val view = kernelView
         if (view != null && resumeFromLifecycle) {

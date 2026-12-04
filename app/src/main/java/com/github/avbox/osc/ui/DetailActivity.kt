@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Looper
 import android.app.PictureInPictureParams
 import android.os.Build
+import android.os.SystemClock
 import android.util.Rational
 import android.webkit.WebView
 import android.widget.Toast
@@ -56,6 +57,9 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     var playContainer: PlayContainer? by mutableStateOf<PlayContainer?>(null)
+
+    /** home→PiP 发起时刻：onStop 用它区分「进 PiP 过渡期」与「叉掉小窗」。 */
+    private var pipEnterAtMs: Long = 0L
         private set
     private var appliedFullscreen = false
     private var pendingEpisodeSync = false
@@ -470,6 +474,7 @@ class DetailActivity : BaseActivity(), PageHost {
     // 不再用 onResume 标记：进 PiP 后系统仍会 onResume，标记不可靠。
 
     private fun tryEnterPip() {
+        pipEnterAtMs = SystemClock.elapsedRealtime()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (!com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false)) return
         if (isInPictureInPictureMode) return
@@ -576,17 +581,25 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     override fun onStop() {
-        // 叉掉 PiP 的引擎清理全部交给 onDestroy 兜底（同样以 pipMode=true 为条件）。
-        // 这里不杀引擎：home 进入 PiP 的过渡期，部分 ROM 会瞬时回调 onStop，
-        // 此时 pipMode 已被 tryEnterPip 置 true——在此误杀引擎会导致小窗内
-        // 重新解析/重连（实测 home 进小窗必现）。叉掉小窗时 Activity 必然销毁，
-        // onDestroy 的兜底逻辑（stopPlaybackForPipClosed + releaseEngineNow）足够。
+        // 区分两种 onStop：
+        // - home 进 PiP 的过渡期：tryEnterPip 刚发起（pipEnterAtMs 起 2s 内），部分 ROM 会瞬时
+        //   回调 onStop——此时绝不能杀引擎，否则小窗内重新解析=重连
+        // - 叉掉小窗：距进入已超宽限期，且 PiP 模式仍激活——立即停引擎（onDestroy 可能延迟，
+        //   只靠它会漏声音）
+        val pip = playContainer?.uiState()?.pipMode == true
+        val inPipMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+        val justEntered = SystemClock.elapsedRealtime() - pipEnterAtMs < PIP_ENTER_GRACE_MS
+        if (pip && inPipMode && !justEntered) {
+            com.github.avbox.osc.util.DiagLog.i("PIP", "pip closed via onStop: release engine (grace=${SystemClock.elapsedRealtime() - pipEnterAtMs}ms)")
+            AppLog.i("echo-pip closed via onStop: stop playback")
+            stopPlaybackForPipClosed()
+            finish()
+        }
         super.onStop()
     }
 
     /** 叉掉画中画：无条件释放引擎 + 清通知。幂等，扩大回前台不会走到这（pipMode 已置 false）。 */
-    private fun stopPlaybackForPipClosed() {
-        runCatching { com.github.avbox.osc.player.PlaybackService.releaseEngineNow() }
+    private fun stopPlaybackForPipClosed() {        runCatching { com.github.avbox.osc.player.PlaybackService.releaseEngineNow() }
         runCatching { playContainer?.stopForExitFullscreen() }
         runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
     }
@@ -609,3 +622,6 @@ class DetailActivity : BaseActivity(), PageHost {
     }
     // companion object 已合并
 }
+
+/** home→PiP 过渡期宽限：此窗口内的 onStop 视为进入过渡，不杀引擎。 */
+private const val PIP_ENTER_GRACE_MS = 2000L
