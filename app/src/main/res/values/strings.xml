@@ -511,7 +511,7 @@
     <string name="settings_download_threads">单任务下载线程</string>
     <string name="settings_download_threads_sub">每个任务的分片并发，改后新任务生效</string>
     <string name="settings_play_connections">加载并发连接</string>
-    <string name="settings_play_connections_sub">播放与页面加载的并发连接数，重启应用后生效</string>
+    <string name="settings_play_connections_sub">播放与页面加载的并发连接数，保存后立即生效</string>
 
     <string name="settings_group_play_picture">内核与画面</string>
     <string name="settings_group_play_behavior">播放行为</string>

@@ -53,7 +53,7 @@
     <string name="settings_download_threads">單任務下載線程</string>
     <string name="settings_download_threads_sub">每個任務的分片並發，改後新任務生效</string>
     <string name="settings_play_connections">加載並發連接</string>
-    <string name="settings_play_connections_sub">播放與頁面加載的並發連接數，重啟應用後生效</string>
+    <string name="settings_play_connections_sub">播放與頁面加載的並發連接數，保存後立即生效</string>
     <string name="settings_github">訪問 GitHub 儲存庫</string>
     <string name="settings_github_subtitle">訪問項目原始碼儲存庫</string>
     <string name="settings_app_tagline">一款開源的視頻播放器</string>

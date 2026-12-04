@@ -121,8 +121,9 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     private val loaders = HashMap<String, PartitionLoader>()
     // 首页多源分区加载并发：2 太保守（源多时首页一块块蹦），提到 4 接近日志实测的并行度
     // 首页分区加载并发：跟随设置「加载并发连接」（下限 8，上限 32）。
-    // 原先固定 8 不跟设置，用户调加载并发对首页无效。
-    private val loadSemaphore = Semaphore(homeLoadConcurrency())
+    // 每次请求分区前检查配置变化并重建（设置改完立即生效）。
+    private var loadSemaphorePermits = homeLoadConcurrency()
+    private var loadSemaphore = Semaphore(loadSemaphorePermits)
     private var loadGeneration = 0
     private var loadingSourceKey: String? = null
 
@@ -452,6 +453,12 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     }
 
     private fun requestPartition(current: Partition, page: Int) {
+        // 设置可能刚改过：按当前值重建信号量
+        val configured = homeLoadConcurrency()
+        if (configured != loadSemaphorePermits) {
+            loadSemaphorePermits = configured
+            loadSemaphore = Semaphore(configured)
+        }
         val generation = loadGeneration
         val sourceKey = loadingSourceKey
         val loader = loaders.getOrPut(current.sort.id.orEmpty()) { PartitionLoader(sourceKey, current.sort) }

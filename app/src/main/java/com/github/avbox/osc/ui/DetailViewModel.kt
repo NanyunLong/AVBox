@@ -340,7 +340,11 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     private val usedSourceKeys = HashSet<String>()
     // 详情页多源搜索并发：跟随设置「搜索线程」（下限 16，保证 31 个源基本一批跑完）。
     // 原先固定 16 不跟设置，用户调搜索线程对详情页无效。
-    private val semaphore = Semaphore(detailSearchConcurrency())
+    // 详情页源搜索信号量：每次搜索前按当前设置重建（设置改完立即生效，
+    // 不需要重建 ViewModel）。对齐 SearchViewModel 的做法。
+    private var detailSemaphorePermits = detailSearchConcurrency()
+    @Volatile
+    private var semaphore = Semaphore(detailSemaphorePermits)
     private val pendingSearchDone = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val searchCaller = SourceViewModel()
     private var fallbackKeepCurrentDetail = false
@@ -843,7 +847,13 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
 
         val sources = ApiConfig.get().getSourceBeanList()
             .filter { it.isSearchable() && it.key != sourceKey }
-        com.github.avbox.osc.util.DiagLog.i("SRC", "start title=$title sources=${sources.size}")
+        // 设置可能刚改过：按当前值重建信号量
+        val configured = detailSearchConcurrency()
+        if (configured != detailSemaphorePermits) {
+            detailSemaphorePermits = configured
+            semaphore = Semaphore(configured)
+        }
+        com.github.avbox.osc.util.DiagLog.i("SRC", "start title=$title sources=${sources.size} concurrency=$configured")
         _sourcesSearching.value = sources.isNotEmpty()
         if (sources.isEmpty()) return
 
