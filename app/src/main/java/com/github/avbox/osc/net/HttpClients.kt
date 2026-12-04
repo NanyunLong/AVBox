@@ -250,6 +250,12 @@ object HttpClients {
         Thread({ buildDohClient(selector, ips) }, "http-doh-init").start()
     }
 
+    /** 设置切换 DoH 后即时重建，无需重启（对齐设置页「即时生效」承诺）。 */
+    @JvmStatic
+    fun rebuildDoh() {
+        initDnsOverHttps()
+    }
+
     private fun initDohSelector(selector: Int): JsonArray? {
         var ips: JsonArray? = null
         Probe.step("httpDohSelector") {

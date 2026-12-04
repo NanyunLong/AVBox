@@ -110,5 +110,7 @@ object UiSettingsState {
         set(value) {
             KV.put(KVKeys.DOH_URL, value)
             current = current.copy(dohIndex = value)
+            // 即时重建 DoH 客户端：否则新选择要重启才生效（弹窗承诺即时生效）
+            runCatching { com.github.avbox.osc.net.HttpClients.rebuildDoh() }
         }
 }
