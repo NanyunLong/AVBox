@@ -599,7 +599,8 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     /** 叉掉画中画：无条件释放引擎 + 清通知。幂等，扩大回前台不会走到这（pipMode 已置 false）。 */
-    private fun stopPlaybackForPipClosed() {        runCatching { com.github.avbox.osc.player.PlaybackService.releaseEngineNow() }
+    private fun stopPlaybackForPipClosed() {
+        runCatching { com.github.avbox.osc.player.PlaybackService.releaseEngineNow() }
         runCatching { playContainer?.stopForExitFullscreen() }
         runCatching { com.github.avbox.osc.player.PlaybackNotification.clear(this) }
     }

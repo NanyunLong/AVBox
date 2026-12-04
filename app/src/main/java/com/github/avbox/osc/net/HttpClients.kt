@@ -253,6 +253,8 @@ object HttpClients {
     /** 设置切换 DoH 后即时重建，无需重启（对齐设置页「即时生效」承诺）。 */
     @JvmStatic
     fun rebuildDoh() {
+        // 清掉 OkHttp 缓存的旧 client（带旧 DNS），否则切了 DoH 仍用旧 DNS
+        com.github.catvod.net.OkHttp.resetClient()
         initDnsOverHttps()
     }
 
@@ -396,40 +398,45 @@ object HttpClients {
     private var downloadClientInternal: OkHttpClient? = null
 
     /**
-     * 下载专用 client：长读超时（大文件单分片可能长时间无新数据），
-     * 复用 defaultClient 的连接池/线程池/DNS，避免额外开销。
-     * FmDownload 分片并发会同时开多条连接，调高 per-host 上限。
+     * 下载专用 client：完全独立，不派生 defaultClient/itvClient。
+     * 原因：派生会继承 DoH DNS 配置与共享连接池——DoH 开启后所有下载分片
+     * 被绑在 DoH 上导致全局掉速，且下载与播放器互相排队。
+     * 独立 client + 系统 DNS + 独立连接池/调度器，行为可预测。
      */
     @JvmStatic
     @Synchronized
     fun downloadClient(): OkHttpClient {
         downloadClientInternal?.let { return it }
-        val base = defaultClient
-        val builder = if (base != null) base.newBuilder() else OkHttpClient.Builder()
+        val conns = com.github.avbox.osc.util.KV.get(
+            com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
+            com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
+        ).coerceIn(2, 16)
+        val builder = OkHttpClient.Builder()
+        builder.dns(okhttp3.Dns.SYSTEM)
         builder.readTimeout(60, TimeUnit.SECONDS)
         builder.writeTimeout(60, TimeUnit.SECONDS)
         builder.connectTimeout(20, TimeUnit.SECONDS)
         builder.retryOnConnectionFailure(true)
-        // 独立连接池：缓存下载多线程分片会占满连接，若与播放器共用连接池会让播放取流抢不到连接、
-        // 首帧/加载变慢。给下载单独一池，与播放彻底隔离。
         builder.connectionPool(okhttp3.ConnectionPool(32, 5, java.util.concurrent.TimeUnit.MINUTES))
         builder.dispatcher(
             okhttp3.Dispatcher().apply {
                 maxRequests = 64
-                maxRequestsPerHost = 16
+                maxRequestsPerHost = conns * 2
             },
         )
+        // 信任所有证书（部分源 SSL 证书主机名不匹配）
+        runCatching {
+            val trustManager = object : javax.net.ssl.X509TrustManager {
+                override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+                override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+                override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+            }
+            val sslContext = javax.net.ssl.SSLContext.getInstance("TLS")
+            sslContext.init(null, arrayOf<javax.net.ssl.TrustManager>(trustManager), java.security.SecureRandom())
+            builder.sslSocketFactory(sslContext.socketFactory, trustManager)
+            builder.hostnameVerifier { _, _ -> true }
+        }
         val client = builder.build()
-        val conns = com.github.avbox.osc.util.KV.get(
-            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS,
-            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT,
-        ).coerceIn(4, 32)
-        builder.dispatcher(
-            okhttp3.Dispatcher().apply {
-                maxRequests = 64
-                maxRequestsPerHost = conns
-            },
-        )
         downloadClientInternal = client
         return client
     }

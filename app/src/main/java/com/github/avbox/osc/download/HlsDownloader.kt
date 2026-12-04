@@ -146,6 +146,7 @@ class HlsDownloader(
         val total = AtomicLong(0L)
         var lastProgress = 0L
         var lastProgressTs = 0L
+        try {
         target.outputStream().buffered().use { out ->
             var nextWrite = 0
             var skipped = 0
@@ -155,7 +156,7 @@ class HlsDownloader(
             val pending = HashMap<Int, Future<Result>>()
             var submitted = 0
             while (nextWrite < segments.size || pending.isNotEmpty()) {
-                if (isCanceled()) return skipped
+                if (isCanceled()) return -1
                 // 补满并发窗口
                 while (submitted < segments.size && pending.size < window) {
                     val seg = segments[submitted]
@@ -164,7 +165,7 @@ class HlsDownloader(
                     submitted++
                 }
                 // 只等下一个该写的分片（按序），其余在后台并发取。
-                // 单片 3 次重试仍失败（或超时）时跳过该片继续，避免个别坏片拖死整单（实测 0B/1.5M 卡死）。
+                // 单片 5 次重试仍失败（或超时）时跳过该片继续，避免个别坏片拖死整单（实测 0B/1.5M 卡死）。
                 com.github.avbox.osc.util.DiagLog.i("CACHE", "hls waiting idx=$nextWrite submitted=$submitted window=$window")
                 val result = try {
                     pending.remove(nextWrite)!!.get()
@@ -174,7 +175,7 @@ class HlsDownloader(
                 } catch (e: CancellationException) {
                     throw e
                 }
-                if (isCanceled()) return skipped
+                if (isCanceled()) return -1
                 nextWrite++
                 if (result == null) {
                     skipped++
@@ -204,6 +205,9 @@ class HlsDownloader(
                 com.github.avbox.osc.util.DiagLog.i("CACHE", "hls done with $skipped skipped of ${segments.size}")
             }
             return skipped
+        }
+        } finally {
+            workers.shutdownNow()
         }
     }
 

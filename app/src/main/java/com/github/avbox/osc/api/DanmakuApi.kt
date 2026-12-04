@@ -389,6 +389,10 @@ class DanmakuApi {
                 url.contains("dandanplay.net", ignoreCase = true)
             val builder = okhttp3.Request.Builder().url(url).tag(TAG)
             if (body != null) builder.post(body)
+            // dandanplay.net 官方 API 要求 User-Agent 包含注册的 AppId，否则 403
+            if (url.contains("dandanplay.net", ignoreCase = true)) {
+                builder.header("User-Agent", "DanmuServer-AppId-${appId.ifEmpty { "AVBox" }}")
+            }
             if (needSign) {
                 val ts = (System.currentTimeMillis() / 1000L).toString()
                 val mac = javax.crypto.Mac.getInstance("HmacSHA256")

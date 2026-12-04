@@ -324,7 +324,7 @@ object OfflineStore {
                 tmp,
                 onProgress = { written -> d.updateExternalProgress(task.key, written) },
                 isCanceled = { d.isCanceled(task.key) || d.isStopped(task.key) },
-            ).let { skipped -> hlsSkipped = skipped }
+            ).let { skipped -> hlsSkipped = skipped.coerceAtLeast(0) }
             if (d.isCanceled(task.key)) return
             if (d.isStopped(task.key)) {
                 d.markExternalPaused(task.key)
