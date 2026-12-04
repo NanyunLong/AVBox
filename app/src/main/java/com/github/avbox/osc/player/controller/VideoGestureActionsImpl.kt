@@ -106,7 +106,7 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
             "GEST",
             "session inPlayback=${session.inPlayback} pipMode=${session.pipMode} previewMode=${session.previewMode} locked=${session.locked} " +
                 "verticalDisabled=${session.verticalSlidingDisabled} gestureEnabled=${session.gestureEnabled} fullScreen=${session.fullScreen} " +
-                "edge=${session.edge} h=${session.height} w=${session.width} downY=$downY x=$x bandPx=${bottomGestureBandPx(activity)}",
+                "edge=${session.edge} h=${session.height} w=${session.width} downY=$downY bandPx=${bottomGestureBandPx(activity)}",
         )
         return session
     }
