@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import com.github.avbox.osc.player.gesture.GestureVerdict
 import com.github.avbox.osc.player.gesture.VERBOSE_GESTURE_LOG
@@ -20,12 +19,15 @@ fun Modifier.videoGestureLayer(
     sessionProvider: (IntSize, downY: Float) -> VideoGestureSession?,
     onTapPending: () -> Unit = {},
 ): Modifier = composed {
-    var size = IntSize.Zero
     this
-        .onSizeChanged { size = it }
         .pointerInput(handler) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = true)
+                // 直接用 PointerInputScope.size（实时布局尺寸）。此前用 composed 局部
+                // var + onSizeChanged 缓存：重组后 onSizeChanged 更新的是新变量，而
+                // pointerInput（key=handler 未变不重启）闭包仍捕获旧变量——PiP 扩大
+                // 回全屏后尺寸停留在小窗值（598x336），edge 判定 downY>=h-band 恒真，
+                // 手势全被静默 IGNORE。实时 size 根治。
                 val snapshot = sessionProvider(size, down.position.y) ?: return@awaitEachGesture
                 if (handler.beginSession(snapshot, down.position.x, down.position.y) ==
                     GestureVerdict.IGNORE
