@@ -60,8 +60,9 @@ public final class FmDownload implements AutoCloseable {
     private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
     private static final Pattern CACHE_FILE = Pattern.compile("((?:[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\.part)(?:\\.properties(?:\\.tmp)?|\\.[0-3])?");
     private static final String[] PART_SUFFIXES = {"", ".0", ".1", ".2", ".3", ".properties"};
-    // 直链分片数（= 并发连接数）。对齐 515edad（实测最快那版）：8。
-    private static final int MAX_PARTS = 8;
+    // 直链分片数（= 并发连接数）上限。设置项「单任务下载线程」可调到 16，
+    // 这里必须跟到 16，否则用户调 10 实际只跑 8（上限截断，设置形同虚设）。
+    private static final int MAX_PARTS = 16;
     private static final long MIN_PART_BYTES = 1024 * 1024;
     private static final long MIN_SAMPLE_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
     private static final long MIN_REMAINING_NANOS = TimeUnit.SECONDS.toNanos(5);

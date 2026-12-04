@@ -37,7 +37,7 @@ class HlsDownloader(
         get() = com.github.avbox.osc.util.KV.get(
             com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
             com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
-        ).coerceIn(8, 16)
+        ).coerceIn(4, 16)
 
     fun isHls(url: String, contentType: String? = null): Boolean {
         val lower = url.lowercase()
@@ -144,7 +144,7 @@ class HlsDownloader(
         // 并发分片下载（对齐 EasyBox）：旧实现 for 循环串行逐个下，单连接慢。
         // 现在 N 线程并发取分片，主线程按 index 顺序写盘（TS 流必须有序）。
         // 线程池按最大窗口建（否则窗口涨了也没线程可用）
-        val maxThreads = maxOf(concurrency, 12).coerceAtMost(24).coerceAtMost(segments.size)
+        val maxThreads = concurrency.coerceAtMost(16).coerceAtMost(segments.size)
         val workers = Executors.newFixedThreadPool(maxThreads)
         val completion = ExecutorCompletionService<Result>(workers)
         com.github.avbox.osc.util.DiagLog.i("CACHE", "hls concurrent download start segments=${segments.size} threads=$maxThreads")
@@ -160,10 +160,10 @@ class HlsDownloader(
             // - 持续成功说明服务器扛得住 → 逐步扩容（上限 maxWindow），否则永远卡在初始 8，
             //   慢源只能跑出源本身限速（实测同源 HTTP/1.1 16 并发 12MB/s vs 8 并发 14MB/s，
             //   而默认 HTTP/2 多路复用只有 6MB/s）
-            // 初始窗口 12（比 515edad 的 8 更高）：慢源靠多连接提速，
-            // 实测慢源 4 线程=一两兆、8 线程=翻倍，12 留足余量。
-            var window = maxOf(concurrency, 12)
-            val maxWindow = 24
+            // 初始窗口跟随设置「单任务下载线程」，上限 16（与直链一致）。
+            // 慢源靠多连接提速（实测 4 线程=一两兆、8 线程=翻倍），但不能超过用户设定上限。
+            var window = concurrency
+            val maxWindow = 16
             var sinceGrow = 0
             val pending = HashMap<Int, Future<Result>>()
             var submitted = 0

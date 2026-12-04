@@ -43,7 +43,7 @@ class SegmentedDownloader(
         get() = com.github.avbox.osc.util.KV.get(
             com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
             com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
-        ).coerceIn(2, 16)
+        ).coerceIn(2, 16)  // 上限 16 与 FmDownload.MAX_PARTS 一致
 
     private val tasks = ConcurrentHashMap<String, DownloadTask>()
     private val stops = ConcurrentHashMap<String, AtomicBoolean>()
