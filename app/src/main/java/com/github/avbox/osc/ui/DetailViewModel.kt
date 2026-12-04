@@ -1319,12 +1319,16 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             positions.forEach { idx ->
                 val series = list.getOrNull(idx) ?: return@forEach
                 val epName = series.name ?: (idx + 1).toString()
+                // 单集解析加 20s 超时：spider 卡住会让整个 onDone 永不回调，
+                // UI 停在"正在解析"且无失败提示（实测同一源不同剧表现不一的根源之一）
                 val resolved = runCatching {
-                    com.github.avbox.osc.player.DirectLinkResolver.resolve(info, info.playFlag, idx)
+                    kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                        com.github.avbox.osc.player.DirectLinkResolver.resolve(info, info.playFlag, idx)
+                    }
                 }.getOrNull()
                 if (resolved == null) {
                     fail++
-                    AppLog.i("echo-cache resolve failed: $name / $epName")
+                    AppLog.i("echo-cache resolve failed/timeout: $name / $epName")
                 } else {
                     val queued = OfflineStore.enqueue(name, epName, resolved.url, resolved.headers)
                     if (queued.isNotEmpty()) ok++ else fail++
