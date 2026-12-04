@@ -140,9 +140,9 @@ class HlsDownloader(
         if (segments.isEmpty()) return 0
         // 并发分片下载（对齐 EasyBox）：旧实现 for 循环串行逐个下，单连接慢。
         // 现在 N 线程并发取分片，主线程按 index 顺序写盘（TS 流必须有序）。
-        val workers = Executors.newFixedThreadPool(HLS_CONCURRENCY.coerceAtMost(segments.size))
+        val workers = Executors.newFixedThreadPool(concurrency.coerceAtMost(segments.size))
         val completion = ExecutorCompletionService<Result>(workers)
-        com.github.avbox.osc.util.DiagLog.i("CACHE", "hls concurrent download start segments=${segments.size} concurrency=$HLS_CONCURRENCY")
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "hls concurrent download start segments=${segments.size} concurrency=$concurrency")
         val total = AtomicLong(0L)
         var lastProgress = 0L
         var lastProgressTs = 0L
@@ -151,7 +151,7 @@ class HlsDownloader(
             var nextWrite = 0
             var skipped = 0
             // 动态并发窗口：失败变多说明可能被 CDN 限流，自动减半收缩，避免死扛高并发继续被拒。
-            var window = HLS_CONCURRENCY
+            var window = concurrency
             var sinceShrink = 0
             val pending = HashMap<Int, Future<Result>>()
             var submitted = 0
@@ -186,8 +186,8 @@ class HlsDownloader(
                     continue
                 }
                 // 连续成功若干片后逐步回升到设置并发，避免一次抖动永久降速
-                if (++sinceShrink >= 20 && window < HLS_CONCURRENCY) {
-                    window = (window * 2).coerceAtMost(HLS_CONCURRENCY)
+                if (++sinceShrink >= 20 && window < concurrency) {
+                    window = (window * 2).coerceAtMost(concurrency)
                     sinceShrink = 0
                     com.github.avbox.osc.util.DiagLog.i("CACHE", "hls restore concurrency to $window")
                 }
@@ -282,8 +282,6 @@ class HlsDownloader(
 
     companion object {
         private const val MAX_VARIANT_DEPTH = 3
-        private const val HLS_CONCURRENCY = 8
-
         fun fingerprint(text: String): String {
             val md = MessageDigest.getInstance("MD5")
             return md.digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

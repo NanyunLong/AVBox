@@ -57,6 +57,9 @@ object HttpFetch {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            // DNS 复用主客户端那套（hosts 映射 + DoH 兜底）：Dns.SYSTEM 对部分分片域名解析不出，
+            // 表现为 45s 超时后 "Unable to resolve host"（用户实测 us.var2.wuxiais.com）。
+            .dns(com.github.avbox.osc.net.HttpClients.downloadDns())
             // 独立连接池与调度器：多任务并发缓存时不被默认 per-host=5 卡住
             .connectionPool(okhttp3.ConnectionPool(64, 5, TimeUnit.MINUTES))
             .dispatcher(

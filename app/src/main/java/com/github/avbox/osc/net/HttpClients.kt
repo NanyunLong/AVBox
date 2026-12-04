@@ -309,6 +309,10 @@ object HttpClients {
         }
     }
 
+    /** 下载路径复用同一套 DNS（含 hosts 映射 + DoH 兜底），避免 Dns.SYSTEM 解析不出的域名。 */
+    @JvmStatic
+    fun downloadDns(): Dns = defaultClient?.dns ?: CustomDns()
+
     private class CustomDns : Dns {
         private var map: ConcurrentHashMap<String, List<InetAddress>>? = null
         private val excludeIps = "2409:8087:6c02:14:100::14,2409:8087:6c02:14:100::18,39.134.108.253,39.134.108.245"
@@ -412,7 +416,7 @@ object HttpClients {
             com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
         ).coerceIn(2, 16)
         val builder = OkHttpClient.Builder()
-        builder.dns(okhttp3.Dns.SYSTEM)
+        builder.dns(com.github.avbox.osc.net.HttpClients.downloadDns())
         builder.readTimeout(60, TimeUnit.SECONDS)
         builder.writeTimeout(60, TimeUnit.SECONDS)
         builder.connectTimeout(20, TimeUnit.SECONDS)
