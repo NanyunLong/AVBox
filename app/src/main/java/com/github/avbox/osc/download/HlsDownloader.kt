@@ -4,6 +4,7 @@ import com.github.avbox.osc.util.AppLog
 import java.io.File
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletionService
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorCompletionService
@@ -147,6 +148,7 @@ class HlsDownloader(
         var lastProgressTs = 0L
         target.outputStream().buffered().use { out ->
             var nextWrite = 0
+            var skipped = 0
             val pending = HashMap<Int, Future<Result>>()
             var submitted = 0
             while (nextWrite < segments.size || pending.isNotEmpty()) {
@@ -158,20 +160,36 @@ class HlsDownloader(
                     pending[submitted] = future
                     submitted++
                 }
-                // 只等下一个该写的分片（按序），其余在后台并发取
-                val result = pending.remove(nextWrite)!!.get()
+                // 只等下一个该写的分片（按序），其余在后台并发取。
+                // 单片 3 次重试仍失败（或超时）时跳过该片继续，避免个别坏片拖死整单（实测 0B/1.5M 卡死）。
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "hls waiting idx=$nextWrite submitted=$submitted")
+                val result = try {
+                    pending.remove(nextWrite)!!.get()
+                } catch (e: java.util.concurrent.ExecutionException) {
+                    com.github.avbox.osc.util.DiagLog.i("CACHE", "hls skip idx=$nextWrite reason=${e.cause?.message?.take(80)}")
+                    null
+                } catch (e: CancellationException) {
+                    throw e
+                }
                 if (isCanceled()) return
-                out.write(result.data)
                 nextWrite++
+                if (result == null) {
+                    skipped++
+                    continue
+                }
+                out.write(result.data)
                 val now = total.addAndGet(result.data.size.toLong())
                 if (now - lastProgress > 1_048_576L || System.currentTimeMillis() - lastProgressTs > 500) {
                     lastProgress = now
                     lastProgressTs = System.currentTimeMillis()
                     onProgress(now)
-                    com.github.avbox.osc.util.DiagLog.i("CACHE", "hls progress written=$now/${segments.size} seg")
+                    com.github.avbox.osc.util.DiagLog.i("CACHE", "hls progress written=$now seg=${nextWrite - 1}/${segments.size} skipped=$skipped")
                 }
             }
             onProgress(total.get())
+            if (skipped > 0) {
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "hls done with $skipped skipped segments of ${segments.size}")
+            }
         }
     }
 
@@ -183,7 +201,7 @@ class HlsDownloader(
         repeat(3) { attempt ->
             if (attempt > 0) Thread.sleep(200L * attempt)
             runCatching {
-                var data = fetchBytes(seg.url)
+                var data = HttpFetch.bytesHls(seg.url, headers)
                 val key = seg.keyLine
                 if (key != null) {
                     val method = Regex("METHOD=([A-Za-z0-9-]+)").find(key)?.groupValues?.get(1) ?: "NONE"

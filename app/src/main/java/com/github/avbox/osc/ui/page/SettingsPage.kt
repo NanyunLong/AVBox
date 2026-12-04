@@ -418,6 +418,7 @@ fun TextEditDialog(
     initialText: String,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
+    placeholder: String? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
     AVBoxAlertDialog(
@@ -429,7 +430,7 @@ fun TextEditDialog(
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text(stringResource(R.string.dialog_api_url_hint)) },
+                placeholder = { Text(placeholder ?: stringResource(R.string.dialog_api_url_hint)) },
             )
         },
         confirmButton = {

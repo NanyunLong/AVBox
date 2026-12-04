@@ -21,6 +21,16 @@ object HttpFetch {
     private val client: OkHttpClient
         get() = com.github.avbox.osc.net.HttpClients.itvClient() ?: fallbackClient
 
+    /**
+     * HLS 分片专用：全局限定 45s 总超时。
+     * 有些源分片请求会无限挂起（不回数据也不断开，readTimeout 对慢速 drip 不触发），
+     * 并发按序写盘时第一片卡住就整单 0B / 只下一个分片（实测症状）。
+     * callTimeout 到点强制失败 → 上层重试，不无限卡。
+     */
+    private val hlsClient by lazy {
+        client.newBuilder().callTimeout(45, TimeUnit.SECONDS).build()
+    }
+
     private val fallbackClient: OkHttpClient by lazy {
         val trustManager = object : javax.net.ssl.X509TrustManager {
             override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
@@ -49,7 +59,16 @@ object HttpFetch {
     }
 
     fun bytes(url: String, headers: Map<String, String> = emptyMap()): ByteArray {
-        client.newCall(request(url, headers)).execute().use { resp ->
+        return bytesWith(client, url, headers)
+    }
+
+    /** HLS 分片下载：带 45s 总超时，避免无限挂起拖死整单。 */
+    fun bytesHls(url: String, headers: Map<String, String> = emptyMap()): ByteArray {
+        return bytesWith(hlsClient, url, headers)
+    }
+
+    private fun bytesWith(c: OkHttpClient, url: String, headers: Map<String, String>): ByteArray {
+        c.newCall(request(url, headers)).execute().use { resp ->
             if (!resp.isSuccessful) {
                 throw IllegalStateException("http ${resp.code} for $url")
             }
