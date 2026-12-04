@@ -133,11 +133,11 @@ class HlsDownloader(
         return if (est > 0) est else -1L
     }
 
-    fun download(playlist: HlsPlaylist, target: File, onProgress: (Long) -> Unit, isCanceled: () -> Boolean) {
+    fun download(playlist: HlsPlaylist, target: File, onProgress: (Long) -> Unit, isCanceled: () -> Boolean): Int {
         target.parentFile?.mkdirs()
         val keyCache = HashMap<String, ByteArray>()
         val segments = playlist.segments
-        if (segments.isEmpty()) return
+        if (segments.isEmpty()) return 0
         // 并发分片下载（对齐 EasyBox）：旧实现 for 循环串行逐个下，单连接慢。
         // 现在 N 线程并发取分片，主线程按 index 顺序写盘（TS 流必须有序）。
         val workers = Executors.newFixedThreadPool(HLS_CONCURRENCY.coerceAtMost(segments.size))
@@ -149,12 +149,14 @@ class HlsDownloader(
         target.outputStream().buffered().use { out ->
             var nextWrite = 0
             var skipped = 0
+            // 动态并发窗口：失败变多说明可能被 CDN 限流，自动减半收缩，避免死扛高并发继续被拒。
+            var window = HLS_CONCURRENCY
             val pending = HashMap<Int, Future<Result>>()
             var submitted = 0
             while (nextWrite < segments.size || pending.isNotEmpty()) {
-                if (isCanceled()) return
+                if (isCanceled()) return skipped
                 // 补满并发窗口
-                while (submitted < segments.size && pending.size < HLS_CONCURRENCY) {
+                while (submitted < segments.size && pending.size < window) {
                     val seg = segments[submitted]
                     val future = completion.submit { fetchSegmentBytes(seg, keyCache) }
                     pending[submitted] = future
@@ -162,7 +164,7 @@ class HlsDownloader(
                 }
                 // 只等下一个该写的分片（按序），其余在后台并发取。
                 // 单片 3 次重试仍失败（或超时）时跳过该片继续，避免个别坏片拖死整单（实测 0B/1.5M 卡死）。
-                com.github.avbox.osc.util.DiagLog.i("CACHE", "hls waiting idx=$nextWrite submitted=$submitted")
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "hls waiting idx=$nextWrite submitted=$submitted window=$window")
                 val result = try {
                     pending.remove(nextWrite)!!.get()
                 } catch (e: java.util.concurrent.ExecutionException) {
@@ -171,10 +173,14 @@ class HlsDownloader(
                 } catch (e: CancellationException) {
                     throw e
                 }
-                if (isCanceled()) return
+                if (isCanceled()) return skipped
                 nextWrite++
                 if (result == null) {
                     skipped++
+                    if (window > 2) {
+                        window = (window / 2).coerceAtLeast(2)
+                        com.github.avbox.osc.util.DiagLog.i("CACHE", "hls shrink concurrency to $window")
+                    }
                     continue
                 }
                 out.write(result.data)
@@ -188,18 +194,19 @@ class HlsDownloader(
             }
             onProgress(total.get())
             if (skipped > 0) {
-                com.github.avbox.osc.util.DiagLog.i("CACHE", "hls done with $skipped skipped segments of ${segments.size}")
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "hls done with $skipped skipped of ${segments.size}")
             }
+            return skipped
         }
     }
 
     private class Result(val data: ByteArray)
 
-    /** 取单个分片（含 AES-128 解密），失败重试最多 3 次并记录 HTTP 状态码。 */
+    /** 取单个分片（含 AES-128 解密）。重试 5 次、退避 0.5s/1s/2s/4s 递增，尽量把暂时性失败救回来。 */
     private fun fetchSegmentBytes(seg: HlsSegment, keyCache: HashMap<String, ByteArray>): Result {
         var lastErr: Throwable? = null
-        repeat(3) { attempt ->
-            if (attempt > 0) Thread.sleep(200L * attempt)
+        repeat(5) { attempt ->
+            if (attempt > 0) Thread.sleep(500L shl (attempt - 1))
             runCatching {
                 var data = HttpFetch.bytesHls(seg.url, headers)
                 val key = seg.keyLine

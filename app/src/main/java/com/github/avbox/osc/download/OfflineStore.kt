@@ -311,6 +311,7 @@ object OfflineStore {
         d.beginExternal(task.key)
         val out = File(dir, task.fileName)
         val tmp = File(dir, task.fileName + ".tmp")
+        var hlsSkipped = 0
         try {
             com.github.avbox.osc.util.DiagLog.i("CACHE", "hls parse start ${task.episodeName}")
             val playlist = hls.parse(task.url)
@@ -323,7 +324,7 @@ object OfflineStore {
                 tmp,
                 onProgress = { written -> d.updateExternalProgress(task.key, written) },
                 isCanceled = { d.isCanceled(task.key) || d.isStopped(task.key) },
-            )
+            ).let { skipped -> hlsSkipped = skipped }
             if (d.isCanceled(task.key)) return
             if (d.isStopped(task.key)) {
                 d.markExternalPaused(task.key)
@@ -332,7 +333,11 @@ object OfflineStore {
             if (tmp.exists() && tmp.length() > 0) {
                 if (out.exists()) out.delete()
                 tmp.renameTo(out)
-                d.markExternalDone(task.key, out.length())
+                d.markExternalDone(
+                    task.key,
+                    out.length(),
+                    note = if (hlsSkipped > 0) "缺 $hlsSkipped 片（重试 5 次仍失败），播放可能花屏" else null,
+                )
             }
         } catch (t: Throwable) {
             AppLog.e("OfflineStore", t)

@@ -165,8 +165,16 @@ class SegmentedDownloader(
         }
     }
 
-    fun markExternalDone(key: String, size: Long) {
-        mutate(key) { it.copy(state = TaskState.DONE, totalBytes = size, doneBytes = size, speedBps = 0) }
+    fun markExternalDone(key: String, size: Long, note: String? = null) {
+        mutate(key) {
+            it.copy(
+                state = TaskState.DONE,
+                totalBytes = size,
+                doneBytes = size,
+                speedBps = 0,
+                error = note,
+            )
+        }
     }
 
     fun markExternalFailed(key: String, msg: String) {
