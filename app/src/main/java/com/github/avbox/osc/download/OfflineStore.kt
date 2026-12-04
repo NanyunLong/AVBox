@@ -304,7 +304,12 @@ object OfflineStore {
     }
 
     private suspend fun runTask(d: SegmentedDownloader, source: DownloadTask) {
-        com.github.avbox.osc.util.DiagLog.i("CACHE", "runTask ${source.episodeName} url=${source.url.take(80)}")
+        // running.size = 当前同时在下的任务数：多任务并行会分摊总带宽，
+        // 单任务"45M"4 个任务并行时每个只有 11M 左右——不是限速是分流
+        com.github.avbox.osc.util.DiagLog.i(
+            "CACHE",
+            "runTask ${source.episodeName} running=${running.size}+1 concurrency=$maxConcurrent url=${source.url.take(80)}",
+        )
         // 页面按钮/进度条依赖 RUNNING 状态：aria2、HLS、分片三条路径都从这里标
         d.markExternalRunning(source.key)
         val hls = HlsDownloader(source.headers)

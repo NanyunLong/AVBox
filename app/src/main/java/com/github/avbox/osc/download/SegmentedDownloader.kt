@@ -231,7 +231,17 @@ class SegmentedDownloader(
             dl.headers(task.headers)
             val ok: File? = withContext(Dispatchers.IO) {
                 dl.get(signal, object : FmDownload.ProgressListener {
+                    var lastLogTs = 0L
                     override fun onProgress(total: Long, bytes: Long, percent: Float) {
+                        val now = System.currentTimeMillis()
+                        // 每 2s 记一次速度+并发任务数：确认"达不到巅峰"是限速还是多任务分流
+                        if (now - lastLogTs > 2000) {
+                            lastLogTs = now
+                            com.github.avbox.osc.util.DiagLog.i(
+                                "CACHE",
+                                "fm progress ${task.episodeName} done=${bytes / 1e6}MB speed=${dl.getSpeed() / 1e6}MB/s threads=$threadCount",
+                            )
+                        }
                         mutate(key) {
                             it.copy(
                                 totalBytes = if (total > 0) total else it.totalBytes,
@@ -322,7 +332,17 @@ class SegmentedDownloader(
             dl.headers(task.headers)
             val ok: File? = withContext(Dispatchers.IO) {
                 dl.get(signal, object : FmDownload.ProgressListener {
+                    var lastLogTs = 0L
                     override fun onProgress(total: Long, bytes: Long, percent: Float) {
+                        val now = System.currentTimeMillis()
+                        // 每 2s 记一次速度+并发任务数：确认"达不到巅峰"是限速还是多任务分流
+                        if (now - lastLogTs > 2000) {
+                            lastLogTs = now
+                            com.github.avbox.osc.util.DiagLog.i(
+                                "CACHE",
+                                "fm progress ${task.episodeName} done=${bytes / 1e6}MB speed=${dl.getSpeed() / 1e6}MB/s threads=$threadCount",
+                            )
+                        }
                         mutate(key) {
                             it.copy(
                                 totalBytes = if (total > 0) total else it.totalBytes,

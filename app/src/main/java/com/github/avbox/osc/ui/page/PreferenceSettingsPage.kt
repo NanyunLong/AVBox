@@ -415,8 +415,11 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         leadingIconRes = R.drawable.ic_pref_download_threads,
                         value = sliderDownloadThreads.toFloat(),
                         valueText = "$sliderDownloadThreads",
+                        // Compose steps = 端点之间的刻度数：间隔=(16-4)/(steps+1)。
+                        // steps=5 → 间隔2 → 刻度 6,8,10,12,14（加上端点 4,16 共7档）。
+                        // 之前 steps=6 → 间隔1.714，刻度不在偶数上，取整后错位"多一档"。
                         valueRange = 4f..16f,
-                        steps = 6,
+                        steps = 5,
                         onValueChange = { sliderDownloadThreads = ((it - 4) / 2).roundToInt() * 2 + 4 },
                         onValueChangeFinished = {
                             if (sliderDownloadThreads != com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS, com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT)) {
@@ -432,8 +435,9 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         leadingIconRes = R.drawable.ic_pref_play_connections,
                         value = sliderPlayConnections.toFloat(),
                         valueText = "$sliderPlayConnections",
+                        // steps=3 → 间隔4 → 刻度 20,24,28（加端点 16,32 共5档）
                         valueRange = 16f..32f,
-                        steps = 4,
+                        steps = 3,
                         onValueChange = { sliderPlayConnections = ((it - 16) / 4).roundToInt() * 4 + 16 },
                         onValueChangeFinished = {
                             if (sliderPlayConnections != com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT)) {
