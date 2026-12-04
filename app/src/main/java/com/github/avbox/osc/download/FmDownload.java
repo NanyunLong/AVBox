@@ -60,11 +60,8 @@ public final class FmDownload implements AutoCloseable {
     private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
     private static final Pattern CACHE_FILE = Pattern.compile("((?:[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\.part)(?:\\.properties(?:\\.tmp)?|\\.[0-3])?");
     private static final String[] PART_SUFFIXES = {"", ".0", ".1", ".2", ".3", ".properties"};
-    // 直链分片数（= 并发连接数）。保持 FongMi 原版的 4：
-    // 这是各 CDN 都验证过的稳定档位。调到 8/16 会被 CDN 用 HTTP/2 RST_STREAM 掐流
-    //（stream was reset: CANCEL），表现为"下不了"。提速靠 HTTP/1.1 独立连接
-    // （downloadClient 强制）+ 源本身带宽，不是无脑加线程。
-    private static final int MAX_PARTS = 4;
+    // 直链分片数（= 并发连接数）。对齐 515edad（实测最快那版）：8。
+    private static final int MAX_PARTS = 8;
     private static final long MIN_PART_BYTES = 1024 * 1024;
     private static final long MIN_SAMPLE_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
     private static final long MIN_REMAINING_NANOS = TimeUnit.SECONDS.toNanos(5);
@@ -195,7 +192,7 @@ public final class FmDownload implements AutoCloseable {
     }
 
     public FmDownload threads(int threads) {
-        if (threads < 0 || threads > 64) throw new IllegalArgumentException("Invalid download threads");
+        if (threads < 0 || threads > MAX_PARTS) throw new IllegalArgumentException("Invalid download threads");
         this.threads = threads;
         return this;
     }

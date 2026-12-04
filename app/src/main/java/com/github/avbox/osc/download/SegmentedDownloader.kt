@@ -36,11 +36,8 @@ data class DownloadTask(
  */
 class SegmentedDownloader(
     private val rootDir: File,
-    // 直链分片并发 = 并发连接数。回到 FongMi 原版的 4：
-    // 提到 8 会被 CDN 用 HTTP/2 RST_STREAM 掐流（stream was reset: CANCEL），
-    // 表现为"下不了"；4 条连接是各 CDN 都稳定的档位。
-    // 真要提速靠 HTTP/1.1 独立连接（downloadClient 强制）+ 源本身带宽，不是加线程。
-    private val threadCount: Int = 4,
+    // 直链分片并发 = 并发连接数。对齐 515edad（实测最快那版）：8。
+    private val threadCount: Int = 8,
 ) {
 
     private val tasks = ConcurrentHashMap<String, DownloadTask>()

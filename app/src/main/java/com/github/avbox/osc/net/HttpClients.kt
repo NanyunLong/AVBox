@@ -108,16 +108,12 @@ object HttpClients {
         builder.dns(CachingDns(CustomDns()))
         // 视频分片会并发拉多个 Range，连接池与并发上限直接影响首帧速度
         // 加载并发连接可调（设置→线程设置），默认 16；per-host 上限直接影响首帧/页面加载速度
-        // 下限 16 对齐 1feebe4（当时固定 16）：设置被调低也不能低于 1feebe4，否则起播/播放加载变慢
-        val conns = com.github.avbox.osc.util.KV.get(
-            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS,
-            com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT,
-        ).coerceIn(16, 32)
         builder.connectionPool(okhttp3.ConnectionPool(32, 5, java.util.concurrent.TimeUnit.MINUTES))
         builder.dispatcher(
             okhttp3.Dispatcher().apply {
                 maxRequests = 64
-                maxRequestsPerHost = conns
+                // 固定 16，对齐 515edad（实测最快那版）。用设置值会被调低拖慢起播。
+                maxRequestsPerHost = 16
             },
         )
         ItvClient = Probe.call("boot:httpItvClient") { builder.build() }
@@ -417,12 +413,10 @@ object HttpClients {
     @Synchronized
     fun downloadClient(): OkHttpClient {
         downloadClientInternal?.let { return it }
-        val conns = com.github.avbox.osc.util.KV.get(
-            com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
-            com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
-        ).coerceIn(2, 16)
-        val builder = OkHttpClient.Builder()
-        builder.dns(com.github.avbox.osc.net.HttpClients.downloadDns())
+        // 对齐 515edad（实测最快那版）：派生 defaultClient，复用同一套 DNS
+        // （CachingDns+CustomDns）与连接池，只独立连接池避免与播放器抢连接。
+        val base = defaultClient
+        val builder = if (base != null) base.newBuilder() else OkHttpClient.Builder()
         builder.readTimeout(60, TimeUnit.SECONDS)
         builder.writeTimeout(60, TimeUnit.SECONDS)
         builder.connectTimeout(20, TimeUnit.SECONDS)
@@ -431,24 +425,9 @@ object HttpClients {
         builder.dispatcher(
             okhttp3.Dispatcher().apply {
                 maxRequests = 64
-                maxRequestsPerHost = conns * 2
+                maxRequestsPerHost = 16
             },
         )
-        // 强制 HTTP/1.1：下载多线程分片各自独立连接，避开 HTTP/2 多路复用被 CDN 掐流
-        // （stream was reset: CANCEL）。实测同源 8 并发 14.2MB/s vs HTTP/2 6MB/s。
-        builder.protocols(listOf(okhttp3.Protocol.HTTP_1_1))
-        // 信任所有证书（部分源 SSL 证书主机名不匹配）
-        runCatching {
-            val trustManager = object : javax.net.ssl.X509TrustManager {
-                override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
-                override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
-                override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
-            }
-            val sslContext = javax.net.ssl.SSLContext.getInstance("TLS")
-            sslContext.init(null, arrayOf<javax.net.ssl.TrustManager>(trustManager), java.security.SecureRandom())
-            builder.sslSocketFactory(sslContext.socketFactory, trustManager)
-            builder.hostnameVerifier { _, _ -> true }
-        }
         val client = builder.build()
         downloadClientInternal = client
         return client
@@ -486,12 +465,8 @@ object HttpClients {
         sharedPool?.let { builder.connectionPool(it) }
         sharedDispatcher?.let { builder.dispatcher(it) }
         val okHttpClient = builder.build()
-        // 下限 10 对齐 1feebe4（当时固定 10）：首页/详情加载不能被设置调低
-        okHttpClient.dispatcher.maxRequestsPerHost =
-            com.github.avbox.osc.util.KV.get(
-                com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS,
-                com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT,
-            ).coerceIn(10, 32)
+        // 固定 10，对齐 515edad：首页/详情加载并发不能被设置调低
+        okHttpClient.dispatcher.maxRequestsPerHost = 10
 
         defaultClient = okHttpClient
 
