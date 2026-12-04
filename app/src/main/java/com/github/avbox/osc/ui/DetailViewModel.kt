@@ -1673,7 +1673,9 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         private const val DETAIL_FALLBACK_DETAIL_TIMEOUT_MS = 6000L
         private const val DETAIL_RETRY_DELAY_MS = 700L
         private const val SOURCE_SEARCH_TIMEOUT_MS = 30_000L
-        private const val SOURCE_SEARCH_CONCURRENCY = 6
+        // 详情页多源搜索并发：31 个源用 6 并发要分 5-6 批，每批等最慢的源，
+        // 总耗时被拖到 6 秒+（实测「有的快有的慢」）。提到 16，一批就跑完。
+        private const val SOURCE_SEARCH_CONCURRENCY = 16
 
         private const val SOURCE_SEARCH_TOTAL_BUDGET_MS = 25_000L
 

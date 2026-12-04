@@ -120,7 +120,9 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     private val recViewModel = SourceViewModel()
     private val loaders = HashMap<String, PartitionLoader>()
     // 首页多源分区加载并发：2 太保守（源多时首页一块块蹦），提到 4 接近日志实测的并行度
-    private val loadSemaphore = Semaphore(4)
+    // 首页分区加载并发：4 太低，分区多时要排队等最慢的（首页出内容慢）。
+    // 提到 8，和详情页 16 一起覆盖常见分区数。
+    private val loadSemaphore = Semaphore(8)
     private var loadGeneration = 0
     private var loadingSourceKey: String? = null
     private var configReloading = false
