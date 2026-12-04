@@ -30,14 +30,14 @@ data class HlsPlaylist(
 
 class HlsDownloader(
     private val headers: Map<String, String>,
+) {
     // HLS 分片并发基准（实际窗口在 download 里自适应到 24）。
     // 跟随设置里的「单任务下载线程」，改完立即生效；下限 8 保证不会太慢。
     private val concurrency: Int
         get() = com.github.avbox.osc.util.KV.get(
             com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
             com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
-        ).coerceIn(8, 16),
-) {
+        ).coerceIn(8, 16)
 
     fun isHls(url: String, contentType: String? = null): Boolean {
         val lower = url.lowercase()
