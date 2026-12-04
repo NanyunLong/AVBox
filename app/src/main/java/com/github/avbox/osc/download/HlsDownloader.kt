@@ -30,10 +30,9 @@ data class HlsPlaylist(
 
 class HlsDownloader(
     private val headers: Map<String, String>,
-    private val concurrency: Int = com.github.avbox.osc.util.KV.get(
-        com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS,
-        com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT,
-    ).coerceIn(4, 16),
+    // HLS 分片并发：固定 8（各 CDN 验证过的稳定档）。
+    // 不用设置里的下载线程数——那个值现在给直链用（4），会把 HLS 压到 4 导致慢。
+    private val concurrency: Int = 8
 ) {
 
     fun isHls(url: String, contentType: String? = null): Boolean {
@@ -155,8 +154,9 @@ class HlsDownloader(
             // - 持续成功说明服务器扛得住 → 逐步扩容（上限 maxWindow），否则永远卡在初始 8，
             //   慢源只能跑出源本身限速（实测同源 HTTP/1.1 16 并发 12MB/s vs 8 并发 14MB/s，
             //   而默认 HTTP/2 多路复用只有 6MB/s）
-            var window = concurrency
-            val maxWindow = maxOf(concurrency * 2, 16).coerceAtMost(32)
+            var window = concurrency.coerceAtMost(8)
+            // 扩容上限 16：8 是各 CDN 验证过的稳定档，再高会被掐流
+            val maxWindow = 16
             var sinceShrink = 0
             val pending = HashMap<Int, Future<Result>>()
             var submitted = 0
