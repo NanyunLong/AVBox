@@ -30,9 +30,9 @@ data class HlsPlaylist(
 
 class HlsDownloader(
     private val headers: Map<String, String>,
-    // HLS 分片并发：固定 8（各 CDN 验证过的稳定档）。
-    // 不用设置里的下载线程数——那个值现在给直链用（4），会把 HLS 压到 4 导致慢。
-    private val concurrency: Int = 8
+    // HLS 分片并发基准（实际窗口在 download 里自适应 12→24）。
+    // 不用设置里的下载线程数——那个值给直链用，会把 HLS 压低。
+    private val concurrency: Int = 12,
 ) {
 
     fun isHls(url: String, contentType: String? = null): Boolean {
@@ -139,9 +139,11 @@ class HlsDownloader(
         if (segments.isEmpty()) return 0
         // 并发分片下载（对齐 EasyBox）：旧实现 for 循环串行逐个下，单连接慢。
         // 现在 N 线程并发取分片，主线程按 index 顺序写盘（TS 流必须有序）。
-        val workers = Executors.newFixedThreadPool(concurrency.coerceAtMost(segments.size))
+        // 线程池按最大窗口建（否则窗口涨了也没线程可用）
+        val maxThreads = maxOf(concurrency, 12).coerceAtMost(24).coerceAtMost(segments.size)
+        val workers = Executors.newFixedThreadPool(maxThreads)
         val completion = ExecutorCompletionService<Result>(workers)
-        com.github.avbox.osc.util.DiagLog.i("CACHE", "hls concurrent download start segments=${segments.size} concurrency=$concurrency")
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "hls concurrent download start segments=${segments.size} threads=$maxThreads")
         val total = AtomicLong(0L)
         var lastProgress = 0L
         var lastProgressTs = 0L
@@ -154,10 +156,11 @@ class HlsDownloader(
             // - 持续成功说明服务器扛得住 → 逐步扩容（上限 maxWindow），否则永远卡在初始 8，
             //   慢源只能跑出源本身限速（实测同源 HTTP/1.1 16 并发 12MB/s vs 8 并发 14MB/s，
             //   而默认 HTTP/2 多路复用只有 6MB/s）
-            var window = concurrency.coerceAtMost(8)
-            // 扩容上限 16：8 是各 CDN 验证过的稳定档，再高会被掐流
-            val maxWindow = 16
-            var sinceShrink = 0
+            // 初始窗口 12（比 515edad 的 8 更高）：慢源靠多连接提速，
+            // 实测慢源 4 线程=一两兆、8 线程=翻倍，12 留足余量。
+            var window = maxOf(concurrency, 12)
+            val maxWindow = 24
+            var sinceGrow = 0
             val pending = HashMap<Int, Future<Result>>()
             var submitted = 0
             while (nextWrite < segments.size || pending.isNotEmpty()) {
@@ -184,16 +187,15 @@ class HlsDownloader(
                 nextWrite++
                 if (result == null) {
                     skipped++
-                    if (window > 4) {
-                        window = (window / 2).coerceAtLeast(4)
-                        com.github.avbox.osc.util.DiagLog.i("CACHE", "hls shrink concurrency to $window")
-                    }
+                    // 不收缩并发：单片失败已由 fetchSegmentBytes 内部重试 5 次，
+                    // 这里再把窗口降到 4 会让慢源永久只有一两兆（实测 4 线程=慢源水平，
+                    // 8 线程直接翻倍）。保持窗口，靠单片重试扛掉偶发失败。
                     continue
                 }
-                // 连续成功就扩容：CDN/服务器扛得住就多开连接，慢源才有跑满的可能
-                if (++sinceShrink >= 12 && window < maxWindow) {
+                // 持续成功就扩容：服务器扛得住就多开连接
+                if (++sinceGrow >= 12 && window < maxWindow) {
                     window = (window + 4).coerceAtMost(maxWindow)
-                    sinceShrink = 0
+                    sinceGrow = 0
                     com.github.avbox.osc.util.DiagLog.i("CACHE", "hls grow concurrency to $window")
                 }
                 out.write(result.data)
