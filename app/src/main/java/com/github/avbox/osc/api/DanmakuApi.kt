@@ -54,12 +54,12 @@ class DanmakuApi {
         }
 
         private val TAG = DanmakuApi::class.java.simpleName
-        // 旧内置接口 logvardanmu.konfan.cn 已失效；这里按顺序尝试多个同规范节点
-        // 优先自建 EdgeOne 节点，失败自动回退到公共节点
-        private const val BUILTIN_API = "https://danmaku-api.vercel.app"
+        // 旧的 danmaku-api.vercel.app 已失效（DNS 污染+服务挂），默认改弹弹play 官方 API。
+        // 官方 API 需要 AppId/AppSecret 签名（设置里有），签名算法见 signedCall。
+        private const val BUILTIN_API = "https://api.dandanplay.net"
 
         private val BUILTIN_CANDIDATES = arrayOf(
-            "https://danmaku-api.vercel.app",
+            "https://api.dandanplay.net",
         )
         private val BUILTIN_TIMEOUT = TimeUnit.SECONDS.toMillis(20)
         private val BUILTIN_LIST_TIMEOUT = TimeUnit.SECONDS.toMillis(35)
@@ -378,32 +378,31 @@ class DanmakuApi {
         }
 
         /**
-         * 弹弹play 官方 API（api.dandanplay.net）需要签名：
-         * X-AppId / X-Timestamp（Unix 秒）/ X-Signature = Base64(HMAC-SHA256(AppSecret, AppId + Timestamp))。
-         * 配置了 AppId+Secret 时对 dandanplay.net 请求自动加签；未配置或第三方实例不加。
+         * 弹弹play 官方 API（api.dandanplay.net）签名，官方文档算法：
+         * X-Signature = Base64(SHA256(AppId + Timestamp + Path + AppSecret))
+         * Path 为 URL 路径部分（/api/v2/...），不含域名和查询参数。
+         * 之前用 HMAC-SHA256(AppSecret, AppId+Timestamp) 是错的，必然 403 Invalid Signature。
+         * 配置了 AppId+Secret 时对 dandanplay.net 请求自动加签；未配置则裸请求（会 403）。
          */
         private fun signedCall(url: String, body: okhttp3.RequestBody?): Call {
             val appId = DanmuSettingsState.appId.trim()
             val secret = DanmuSettingsState.appSecret.trim()
-            val needSign = appId.isNotEmpty() && secret.isNotEmpty() &&
-                url.contains("dandanplay.net", ignoreCase = true)
+            val isDdp = url.contains("dandanplay.net", ignoreCase = true)
             val builder = okhttp3.Request.Builder().url(url).tag(TAG)
             if (body != null) builder.post(body)
-            // dandanplay.net 官方 API 要求 User-Agent 包含注册的 AppId，否则 403
-            if (url.contains("dandanplay.net", ignoreCase = true)) {
-                builder.header("User-Agent", "DanmuServer-AppId-${appId.ifEmpty { "AVBox" }}")
-            }
-            if (needSign) {
-                val ts = (System.currentTimeMillis() / 1000L).toString()
-                val mac = javax.crypto.Mac.getInstance("HmacSHA256")
-                mac.init(javax.crypto.spec.SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
-                val sign = android.util.Base64.encodeToString(
-                    mac.doFinal((appId + ts).toByteArray(Charsets.UTF_8)),
-                    android.util.Base64.NO_WRAP,
-                )
-                builder.header("X-AppId", appId)
-                builder.header("X-Timestamp", ts)
-                builder.header("X-Signature", sign)
+            if (isDdp) {
+                builder.header("User-Agent", "AVBox/2.0.0")
+                if (appId.isNotEmpty() && secret.isNotEmpty()) {
+                    val ts = (System.currentTimeMillis() / 1000L).toString()
+                    val path = runCatching { okhttp3.HttpUrl.Companion.toHttpUrl(url).encodedPath }.getOrDefault("")
+                    val data = appId + ts + path + secret
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(data.toByteArray(Charsets.UTF_8))
+                    val sign = android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP)
+                    builder.header("X-AppId", appId)
+                    builder.header("X-Timestamp", ts)
+                    builder.header("X-Signature", sign)
+                }
             }
             return OkHttp.client().newCall(builder.build())
         }
@@ -864,6 +863,9 @@ class DanmakuApi {
 
         private fun errorMessage(th: Throwable?): String {
             val message = if (th == null) "" else th.message
+            if (message != null && message.contains("403")) {
+                return "弹幕 API 拒绝访问(403)：请在 设置→弹幕 填写弹弹play AppId 和密钥（需在弹弹play开发者中心申请）"
+            }
             return if (TextUtils.isEmpty(message)) str(R.string.danmu_search_failed) else message ?: ""
         }
 

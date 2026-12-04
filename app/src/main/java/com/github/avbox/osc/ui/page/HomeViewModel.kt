@@ -119,7 +119,8 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     private val actionViewModel = SourceViewModel()
     private val recViewModel = SourceViewModel()
     private val loaders = HashMap<String, PartitionLoader>()
-    private val loadSemaphore = Semaphore(2)
+    // 首页多源分区加载并发：2 太保守（源多时首页一块块蹦），提到 4 接近日志实测的并行度
+    private val loadSemaphore = Semaphore(4)
     private var loadGeneration = 0
     private var loadingSourceKey: String? = null
     private var configReloading = false

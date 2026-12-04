@@ -108,10 +108,11 @@ object HttpClients {
         builder.dns(CachingDns(CustomDns()))
         // 视频分片会并发拉多个 Range，连接池与并发上限直接影响首帧速度
         // 加载并发连接可调（设置→线程设置），默认 16；per-host 上限直接影响首帧/页面加载速度
+        // 下限 16 对齐 1feebe4（当时固定 16）：设置被调低也不能低于 1feebe4，否则起播/播放加载变慢
         val conns = com.github.avbox.osc.util.KV.get(
             com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS,
             com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT,
-        ).coerceIn(4, 32)
+        ).coerceIn(16, 32)
         builder.connectionPool(okhttp3.ConnectionPool(32, 5, java.util.concurrent.TimeUnit.MINUTES))
         builder.dispatcher(
             okhttp3.Dispatcher().apply {
@@ -477,11 +478,12 @@ object HttpClients {
         sharedPool?.let { builder.connectionPool(it) }
         sharedDispatcher?.let { builder.dispatcher(it) }
         val okHttpClient = builder.build()
+        // 下限 10 对齐 1feebe4（当时固定 10）：首页/详情加载不能被设置调低
         okHttpClient.dispatcher.maxRequestsPerHost =
             com.github.avbox.osc.util.KV.get(
                 com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS,
                 com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT,
-            ).coerceIn(4, 32)
+            ).coerceIn(10, 32)
 
         defaultClient = okHttpClient
 
