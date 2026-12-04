@@ -21,7 +21,7 @@ class CachingDns(private val upstream: okhttp3.Dns) : okhttp3.Dns {
             upstream.lookup(hostname)
         } catch (e: Throwable) {
             try {
-                Dns.SYSTEM.lookup(hostname)
+                okhttp3.Dns.SYSTEM.lookup(hostname)
             } catch (t: Throwable) {
                 emptyList()
             }
