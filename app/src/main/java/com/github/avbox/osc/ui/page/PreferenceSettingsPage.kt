@@ -46,6 +46,13 @@ import com.github.avbox.osc.util.SearchSettingsState
 import com.github.avbox.osc.util.restartApp
 import kotlin.math.roundToInt
 
+/** 把存储值吸附到滑块档位（min..max 步长 step），避免出现非档位的额外位置。 */
+private fun snapToStep(value: Int, min: Int, max: Int, step: Int): Int {
+    val v = value.coerceIn(min, max)
+    val snapped = min + ((v - min + step / 2) / step) * step
+    return snapped.coerceIn(min, max)
+}
+
 @Composable
 fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     val uiConfig = UiSettingsState.config
@@ -56,19 +63,30 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     var sliderBuffer by remember(playbackConfig.bufferTimes) { mutableStateOf(playbackConfig.bufferTimes) }
     var sliderThreads by remember(searchConfig.searchThreads) { mutableStateOf(searchConfig.searchThreads) }
     // 线程设置组：下载任务数 / 单任务线程 / 加载并发
+    // 存储值必须吸附到滑块档位上：存了非档位值（如 11）会让 Compose Slider
+    // 多出一个额外位置，UI 上出现"多一档"。
     var sliderDownloadTasks by remember {
         mutableStateOf(
-            com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 4),
+            snapToStep(
+                com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 4),
+                1, 6, 1,
+            ),
         )
     }
     var sliderDownloadThreads by remember {
         mutableStateOf(
-            com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS, com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT),
+            snapToStep(
+                com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS, com.github.avbox.osc.util.KVKeys.DOWNLOAD_THREADS_DEFAULT),
+                4, 16, 2,
+            ),
         )
     }
     var sliderPlayConnections by remember {
         mutableStateOf(
-            com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT),
+            snapToStep(
+                com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS, com.github.avbox.osc.util.KVKeys.PLAY_CONNECTIONS_DEFAULT),
+                16, 32, 4,
+            ),
         )
     }
     var danmuApiDialog by remember { mutableStateOf(false) }
