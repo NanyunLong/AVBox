@@ -66,7 +66,7 @@ class EngineTextureRenderView(
         surfaceTexture.setDefaultBufferSize(outputWidth, outputHeight)
     }
 
-    fun refreshSurface(): Boolean {
+    override fun refreshSurface(): Boolean {
         val surfaceTexture = texture ?: return false
         val player = mediaPlayer ?: return false
         releaseRetiredSurface()

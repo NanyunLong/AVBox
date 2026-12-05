@@ -172,6 +172,11 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
             // 清矩形缓存确保重新通知（悬浮窗尺寸与播放页不同）
             lastVideoRect = null
             notifyVideoRect()
+            // 关键：reparent 后必须重推输出分辨率 + 换面。
+            // TextureView 建层时会把 defaultBufferSize 改回视图尺寸（悬浮窗的小尺寸），
+            // 不重推视频原生尺寸并重建面，解码帧就按小缓冲渲染 → 放大回播放页画面被裁切。
+            pushRenderOutputResolution()
+            (renderView() as? com.github.avbox.osc.player.host.TextureRenderHost)?.refreshSurface()
         }
     }
 
