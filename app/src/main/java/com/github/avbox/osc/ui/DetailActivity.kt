@@ -148,6 +148,11 @@ class DetailActivity : BaseActivity(), PageHost {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // 悬浮窗单击扩大回来：保持全屏续播，不退出全屏
+        if (intent.getBooleanExtra("pip_expand", false)) {
+            com.github.avbox.osc.util.DiagLog.i("PIP", "onNewIntent pip_expand: keep fullscreen")
+            return
+        }
         pendingEpisodeSync = false
         vm.onFullScreenToggleRequested(false, playbackFacts())
         vm.dismissEpisodeSheet()
@@ -558,10 +563,11 @@ class DetailActivity : BaseActivity(), PageHost {
         }
 
         override fun onExpand() {
-            // 单击悬浮窗：收起小窗并回到播放页
+            // 单击悬浮窗：收起小窗并回到播放页（保持全屏状态，不触发退出全屏）
             collapsePipFloat()
             val intent = Intent(this@DetailActivity, DetailActivity::class.java)
             intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            intent.putExtra("pip_expand", true)
             startActivity(intent)
         }
 
