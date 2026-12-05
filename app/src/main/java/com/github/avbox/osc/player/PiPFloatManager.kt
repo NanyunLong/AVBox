@@ -148,7 +148,7 @@ object PiPFloatManager {
                 textSize = 16f
                 setTextColor(android.graphics.Color.WHITE)
                 gravity = Gravity.CENTER
-                setBackgroundColor(0x88000000)
+                setBackgroundColor(android.graphics.Color.argb(0x88, 0x00, 0x00, 0x00))
                 val pad = (4 * density).toInt()
                 setPadding(pad, pad, pad, pad)
             }
