@@ -50,11 +50,20 @@ object PiPFloatManager {
 
     val isShowing: Boolean get() = floatView != null
 
+    private var lastDragLogMs = 0L
+
     fun updatePosition(x: Int, y: Int) {
         val params = layoutParams ?: return
         val view = floatView ?: return
         params.x = x.coerceIn(0, view.maxX)
         params.y = y.coerceIn(0, view.maxY)
+        // 拖动诊断（节流 300ms）：目标值/钳制后值/边界/真实屏幕尺寸，定位"只能上半屏拖"
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastDragLogMs > 300) {
+            lastDragLogMs = now
+            val ss = view.screenSizeForLog()
+            DiagLog.i("PIP", "drag want=$x,$y got=${params.x},${params.y} max=${view.maxX},${view.maxY} screen=${ss.x}x${ss.y} measured=${view.measuredWidth}x${view.measuredHeight}")
+        }
         windowManager?.updateViewLayout(view, params)
     }
 
@@ -120,7 +129,9 @@ object PiPFloatManager {
                 WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
             }
             flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
             format = PixelFormat.RGBA_8888
             gravity = Gravity.TOP or Gravity.START
             width = w
@@ -224,6 +235,8 @@ object PiPFloatManager {
             }
         val maxX: Int get() = (realScreenSize.x - measuredWidth).coerceAtLeast(0)
         val maxY: Int get() = (realScreenSize.y - measuredHeight).coerceAtLeast(0)
+
+        fun screenSizeForLog(): android.graphics.Point = realScreenSize
 
         private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
         private val mainHandler = Handler(Looper.getMainLooper())
