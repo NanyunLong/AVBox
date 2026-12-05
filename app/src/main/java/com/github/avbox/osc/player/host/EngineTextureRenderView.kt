@@ -64,6 +64,7 @@ class EngineTextureRenderView(
         val surfaceTexture = texture ?: return
         if (outputWidth <= 0 || outputHeight <= 0) return
         surfaceTexture.setDefaultBufferSize(outputWidth, outputHeight)
+        com.github.avbox.osc.util.DiagLog.i("KERNEL", "bufferSize ${outputWidth}x$outputHeight view=${width}x$height")
     }
 
     override fun refreshSurface(): Boolean {

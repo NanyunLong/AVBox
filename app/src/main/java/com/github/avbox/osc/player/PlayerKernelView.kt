@@ -289,6 +289,7 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
             render.setOutputSize(width, height)
         }
         player.notifyVideoOutputResolution(width, height)
+        com.github.avbox.osc.util.DiagLog.i("KERNEL", "pushOutputRes ${width}x$height view=${render?.getView()?.width}x${render?.getView()?.height}")
     }
 
     fun setArtwork(url: String?) {
