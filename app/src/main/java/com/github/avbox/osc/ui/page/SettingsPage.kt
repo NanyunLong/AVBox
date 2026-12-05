@@ -151,6 +151,9 @@ fun SettingsPage(
     val context = LocalContext.current
     val versionName = remember { DefaultConfig.appVersionName(context) ?: "" }
     var aboutSheet by remember { mutableStateOf(false) }
+    // 仓库入口隐藏：连点版本 5 次显现，不持久化（重启自动隐藏）
+    var showGithubEntry by remember { mutableStateOf(false) }
+    var versionTapCount by remember { mutableStateOf(0) }
 
     val listState = rememberScrollState()
 
@@ -174,7 +177,17 @@ fun SettingsPage(
         ) {
             Spacer(Modifier.height(topPad - 20.dp))
 
-            AppInfoHeaderCard(versionName = versionName)
+            AppInfoHeaderCard(
+                versionName = versionName,
+                onVersionTap = {
+                    // 隐藏入口：连点版本白色区域 5 次显现仓库按钮（重启后重新隐藏）
+                    versionTapCount++
+                    if (versionTapCount >= 5) {
+                        showGithubEntry = true
+                        versionTapCount = 0
+                    }
+                },
+            )
 
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
@@ -320,7 +333,7 @@ fun SettingsPage(
                     )
                 }
 
-                SettingsCard(SettingsCardPosition.MIDDLE) {
+                SettingsCard(if (showGithubEntry) SettingsCardPosition.MIDDLE else SettingsCardPosition.LAST) {
                     SettingsRow(
                         title = stringResource(R.string.settings_about),
                         subtitle = stringResource(R.string.settings_about_subtitle),
@@ -329,13 +342,15 @@ fun SettingsPage(
                     )
                 }
 
-                SettingsCard(SettingsCardPosition.LAST) {
-                    SettingsRow(
-                        title = stringResource(R.string.settings_github),
-                        subtitle = stringResource(R.string.settings_github_subtitle),
-                        iconRes = R.drawable.ic_settings_github,
-                        onClick = { openExternalUrl(context, GITHUB_REPO_URL) },
-                    )
+                if (showGithubEntry) {
+                    SettingsCard(SettingsCardPosition.LAST) {
+                        SettingsRow(
+                            title = stringResource(R.string.settings_github),
+                            subtitle = stringResource(R.string.settings_github_subtitle),
+                            iconRes = R.drawable.ic_settings_github,
+                            onClick = { openExternalUrl(context, GITHUB_REPO_URL) },
+                        )
+                    }
                 }
                 if (showCardChannels) {
                     AVBoxAlertDialog(

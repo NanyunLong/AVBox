@@ -1,5 +1,6 @@
 package com.github.avbox.osc.ui.page
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -108,6 +109,20 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     var splashDialog by remember { mutableStateOf(false) }
     var pipOnLeave by remember {
         mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false))
+    }
+    // 悬浮窗权限实时状态（回到页面/授权返回后刷新）
+    var overlayGranted by remember {
+        mutableStateOf(android.provider.Settings.canDrawOverlays(context))
+    }
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                overlayGranted = android.provider.Settings.canDrawOverlays(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val listState = rememberScrollState()
@@ -289,13 +304,41 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                     SettingsSwitchRow(
                         title = "退出时画中画播放",
                         leadingIconRes = R.drawable.ic_pref_pip,
-                        subtitle = "按 Home 键切走时，视频缩成小窗继续播放",
+                        subtitle = if (!pipOnLeave) null else if (overlayGranted) "悬浮窗已授权" else "前往授权",
                         checked = pipOnLeave,
                         onCheckedChange = { v ->
                             pipOnLeave = v
                             com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, v)
                         },
                     )
+                    // 未授权时副标题"前往授权"可点击跳系统授权页（下划线样式）
+                    if (pipOnLeave && !overlayGranted) {
+                        val annotated = androidx.compose.ui.text.buildAnnotatedString {
+                            append("前往")
+                            androidx.compose.ui.text.withStyle(
+                                androidx.compose.ui.text.SpanStyle(
+                                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                                )
+                            ) { append("授权") }
+                        }
+                        Text(
+                            text = annotated,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(start = 16.dp, bottom = 8.dp)
+                                .clickable {
+                                    runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(
+                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                android.net.Uri.parse("package:" + context.packageName)
+                                            )
+                                        )
+                                    }
+                                },
+                        )
+                    }
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(

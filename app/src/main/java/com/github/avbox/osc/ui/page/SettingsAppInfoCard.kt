@@ -41,7 +41,7 @@ private val AppBadgeSize = 76.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun AppInfoHeaderCard(versionName: String) {
+internal fun AppInfoHeaderCard(versionName: String, onVersionTap: () -> Unit = {}) {
     val scheme = MaterialTheme.colorScheme
     val contentColor = scheme.onPrimaryContainer
     val context = LocalContext.current
@@ -91,18 +91,19 @@ internal fun AppInfoHeaderCard(versionName: String) {
                 )
             }
         }
-        VersionPill(versionText = versionName.ifEmpty { "-" })
+        VersionPill(versionText = versionName.ifEmpty { "-" }, onTap = onVersionTap)
     }
 }
 
 @Composable
-private fun VersionPill(versionText: String) {
+private fun VersionPill(versionText: String, onTap: () -> Unit = {}) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(VersionPillShape)
             .background(scheme.surfaceBright)
+            .clickable { onTap() }
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
