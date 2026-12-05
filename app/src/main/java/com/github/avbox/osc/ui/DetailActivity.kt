@@ -562,11 +562,16 @@ class DetailActivity : BaseActivity(), PageHost {
         com.github.avbox.osc.util.DiagLog.i("PIP", "float collapsed")
     }
 
-    private val floatListener = object : com.github.avbox.osc.player.OnPiPActionListener {
+    private val floatListener = object : com.github.avbox.osc.player.OnPiPActionListener,
+        com.github.avbox.osc.player.PiPStateProvider {
+        override fun isFloatPlaying(): Boolean = playContainer?.kernelView?.isPlaying == true
+
         override fun onPauseToggle() {
             val kernel = playContainer?.kernelView ?: return
-            if (kernel.isPlaying) kernel.pause() else kernel.resume()
-            com.github.avbox.osc.player.PiPFloatManager.syncPauseIcon(!kernel.isPlaying)
+            val wasPlaying = kernel.isPlaying
+            if (wasPlaying) kernel.pause() else kernel.resume()
+            // 用操作前的状态取反：pause/resume 后 isPlaying 可能还没异步更新
+            com.github.avbox.osc.player.PiPFloatManager.syncPauseIcon(wasPlaying)
         }
 
         override fun onSeek(seconds: Int) {

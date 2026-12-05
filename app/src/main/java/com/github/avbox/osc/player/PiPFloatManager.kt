@@ -325,6 +325,12 @@ object PiPFloatManager {
         }
 
         private fun showControls() {
+            // 每次呼出都按真实播放状态刷新图标（避免暂停/继续后图标不同步）
+            manager.listener?.let { l ->
+                if (l is com.github.avbox.osc.player.PiPStateProvider) {
+                    syncPauseIcon(!l.isFloatPlaying())
+                }
+            }
             controlsOverlay.visibility = VISIBLE
             controlsOverlay.alpha = 0f
             controlsOverlay.animate().alpha(1f).setDuration(150L).start()
@@ -457,4 +463,9 @@ interface OnPiPActionListener {
     fun onNextEpisode()
     fun onExpand()
     fun onClose()
+}
+
+/** 宿主可选实现：提供真实播放状态，供控件呼出时刷新暂停图标。 */
+interface PiPStateProvider {
+    fun isFloatPlaying(): Boolean
 }
