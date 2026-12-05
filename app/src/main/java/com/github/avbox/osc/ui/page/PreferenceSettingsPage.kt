@@ -62,17 +62,17 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     var sliderSpeed by remember(uiConfig.longPressSpeed) { mutableStateOf(uiConfig.longPressSpeed) }
     var sliderBuffer by remember(playbackConfig.bufferTimes) { mutableStateOf(playbackConfig.bufferTimes) }
     var sliderThreads by remember(searchConfig.searchThreads) { mutableStateOf(searchConfig.searchThreads) }
-    // 线程设置组：下载任务数 / 单任务线程 / 加载并发
-    // 存储值必须吸附到滑块档位上：存了非档位值（如 11）会让 Compose Slider
-    // 多出一个额外位置，UI 上出现"多一档"。
-    var sliderDownloadTasks by remember {
+    var sliderOfflineConcurrency by remember {
         mutableStateOf(
-            snapToStep(
-                com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 4),
-                1, 6, 1,
+            com.github.avbox.osc.util.KV.get(
+                com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY,
+                com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY_DEFAULT,
             ),
         )
     }
+    // 线程设置组：下载任务数 / 单任务线程 / 加载并发
+    // 存储值必须吸附到滑块档位上：存了非档位值（如 11）会让 Compose Slider
+    // 多出一个额外位置，UI 上出现"多一档"。
     var sliderDownloadThreads by remember {
         mutableStateOf(
             snapToStep(
@@ -374,8 +374,36 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
+            Spacer(Modifier.height(28.dp))
             SettingsGroup(title = stringResource(R.string.settings_group_threads)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsSliderRow(
+                        title = "离线下载并发",
+                        subtitle = "同时进行的下载任务数量",
+                        leadingIconRes = R.drawable.ic_pref_download_tasks,
+                        value = sliderOfflineConcurrency.toFloat(),
+                        valueText = "$sliderOfflineConcurrency",
+                        // steps=4：间隔=(6-1)/(4+1)=1 → 1,2,3,4,5,6 六档整数
+                        valueRange = 1f..6f,
+                        steps = 4,
+                        // 刻度间隔=1（steps=4），it 本身就是 1..6 的整数，直接取整即可
+                        // （旧公式 (it-1) 少了 +1，最大只能设到 5，且显示值与滑块位置错一格）
+                        onValueChange = { sliderOfflineConcurrency = it.roundToInt().coerceIn(1, 6) },
+                        onValueChangeFinished = {
+                            if (sliderOfflineConcurrency != com.github.avbox.osc.util.KV.get(
+                                    com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY,
+                                    com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY_DEFAULT,
+                                )
+                            ) {
+                                com.github.avbox.osc.util.KV.put(
+                                    com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY,
+                                    sliderOfflineConcurrency,
+                                )
+                            }
+                        },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSliderRow(
                         title = stringResource(R.string.settings_search_threads),
                         leadingIconRes = R.drawable.ic_pref_search_threads,
@@ -387,23 +415,6 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         onValueChangeFinished = {
                             if (sliderThreads != searchConfig.searchThreads) {
                                 SearchSettingsState.searchThreads = sliderThreads
-                            }
-                        },
-                    )
-                }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsSliderRow(
-                        title = stringResource(R.string.settings_download_tasks),
-                        subtitle = stringResource(R.string.settings_download_tasks_sub),
-                        leadingIconRes = R.drawable.ic_pref_download_tasks,
-                        value = sliderDownloadTasks.toFloat(),
-                        valueText = "$sliderDownloadTasks",
-                        valueRange = 1f..6f,
-                        steps = 4,
-                        onValueChange = { sliderDownloadTasks = it.roundToInt().coerceIn(1, 6) },
-                        onValueChangeFinished = {
-                            if (sliderDownloadTasks != com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, 4)) {
-                                com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.OFFLINE_CONCURRENCY, sliderDownloadTasks)
                             }
                         },
                     )

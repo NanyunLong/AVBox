@@ -58,8 +58,9 @@ import okhttp3.Response;
 public final class FmDownload implements AutoCloseable {
 
     private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
-    private static final Pattern CACHE_FILE = Pattern.compile("((?:[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\.part)(?:\\.properties(?:\\.tmp)?|\\.[0-3])?");
-    private static final String[] PART_SUFFIXES = {"", ".0", ".1", ".2", ".3", ".properties"};
+    // 分片后缀匹配到任意位数（MAX_PARTS=16 后 .4~.15 也要能被过期清理列出，否则孤儿分片数 GB 泄漏）
+    private static final Pattern CACHE_FILE = Pattern.compile("((?:[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\\.part)(?:\\.properties(?:\\.tmp)?|\\.[0-9]+)?");
+    private static final String[] PART_SUFFIXES = {"", ".0", ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9", ".10", ".11", ".12", ".13", ".14", ".15", ".properties"};
     // 直链分片数（= 并发连接数）上限。设置项「单任务下载线程」可调到 16，
     // 这里必须跟到 16，否则用户调 10 实际只跑 8（上限截断，设置形同虚设）。
     private static final int MAX_PARTS = 16;
@@ -746,7 +747,7 @@ public final class FmDownload implements AutoCloseable {
                 checkpoint = System.nanoTime();
             }
         }
-        if (reported != bytes.get()) reportProgress(progress, bytes.get());
+        if (reported != bytes.get()) reportProgress(progress, bytes.get(), true);
     }
 
     private void transferPart(Call parent, int index, Response first, long firstLength, AtomicLong bytes, AtomicReference<Exception> failure) throws Exception {
@@ -1075,13 +1076,23 @@ public final class FmDownload implements AutoCloseable {
     }
 
     private void reportProgress(BiConsumer<Long, Long> progress, long bytes) {
+        reportProgress(progress, bytes, false);
+    }
+
+    /**
+     * 进度回调节流：accept 也纳入 500ms 节流（此前 accept 在节流判断之外，
+     * 每 16KB 块都回调 → 每秒 600 次任务状态发射 → tasks.json 全量写 + 通知重建）。
+     * force=true 用于完成时强制最后一次回调，保证最终进度/大小准确落盘。
+     */
+    private void reportProgress(BiConsumer<Long, Long> progress, long bytes, boolean force) {
         long now = System.nanoTime(), elapsed = now - sampleTime;
+        boolean due = force || elapsed >= TimeUnit.MILLISECONDS.toNanos(500);
         if (elapsed >= TimeUnit.MILLISECONDS.toNanos(500)) {
             speed = (long) ((double) Math.max(0, bytes - sampleBytes) * TimeUnit.SECONDS.toNanos(1) / elapsed);
             sampleBytes = bytes;
             sampleTime = now;
         }
-        if (progress != null) progress.accept(length, bytes);
+        if (progress != null && due) progress.accept(length, bytes);
     }
 
     private void checkSize(long size) throws IOException {

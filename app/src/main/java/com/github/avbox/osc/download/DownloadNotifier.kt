@@ -68,7 +68,10 @@ object DownloadNotifier {
             } else {
                 context.applicationContext.registerReceiver(r, filter)
             }
-        }.onFailure { AppLog.e("DownloadNotifier", it) }
+        }.onFailure {
+            AppLog.e("DownloadNotifier", it)
+            receiver = null  // 注册失败要允许重试，否则按钮永久失效
+        }
     }
 
     private fun pending(context: Context, action: String, key: String): PendingIntent {
@@ -141,9 +144,17 @@ object DownloadNotifier {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
+            // 文案随状态变化：点击暂停/继续按钮后文字立即切换，给用户明确的点击反馈
+            // （此前只有小图标切换，通知栏上几乎看不出来）
+            val verb = when (state) {
+                TaskState.RUNNING, TaskState.QUEUED -> "下载中"
+                TaskState.PAUSED -> "已暂停"
+                TaskState.FAILED -> "失败"
+                else -> "下载中"
+            }
             val text = buildString {
-                append(activeCount).append(" 集下载中")
-                if (speed > 0) append(" · ").append(formatBytes(speed)).append("/s")
+                append(activeCount).append(" 集").append(verb)
+                if (state == TaskState.RUNNING && speed > 0) append(" · ").append(formatBytes(speed)).append("/s")
                 if (total > 0) append(" · ").append(formatBytes(done)).append("/").append(formatBytes(total))
             }
 
@@ -169,8 +180,10 @@ object DownloadNotifier {
                         total > 0 -> setProgress(100, (done * 100 / total).toInt().coerceIn(0, 100), false)
                         state == TaskState.FAILED -> {
                             setProgress(0, 0, false)
-                            setContentText("${text} · 失败，点重试")
+                            setContentText("${text} · 点重试")
                         }
+                        // 暂停时不转圈（转圈=还在动，误导）：静止等待
+                        state == TaskState.PAUSED -> setProgress(0, 0, false)
                         else -> setProgress(0, 0, true)
                     }
                 }

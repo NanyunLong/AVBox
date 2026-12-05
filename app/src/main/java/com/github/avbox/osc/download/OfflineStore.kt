@@ -37,7 +37,12 @@ object OfflineStore {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
-    private val running = mutableSetOf<String>()
+    // 线程安全：pump 在调用方线程 add、任务协程 finally 在 IO 线程 remove
+    private val running = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** 上次落盘的任务状态签名（key:state 拼接），进度发射时跳过持久化。 */
+    @Volatile
+    private var lastPersistedSig: String? = null
 
     private var appContext: Context? = null
     private var downloader: SegmentedDownloader? = null
@@ -67,7 +72,15 @@ object OfflineStore {
         scope.launch {
             d.state.collect { list ->
                 _tasks.value = list
-                persistTasks()
+                // 持久化按状态变更节流：进度每 500ms 发射一次，若每次都全量写 tasks.json
+                // = 下载中每秒 2 次 JSON 落盘（写放大+强杀时写一半损坏风险）。
+                // 状态签名（key:state）变了才写；Aria2Rpc.start/stop 是死路径
+                //（APK 内无 aria2c 二进制，exec 必失败且每次发射都重试）一并移除。
+                val stateSig = list.joinToString("|") { it.key + ":" + it.state }
+                if (stateSig != lastPersistedSig) {
+                    lastPersistedSig = stateSig
+                    persistTasks()
+                }
                 list.filter { it.state == TaskState.DONE }.forEach { done -> addEpisodeOf(done) }
                 val ctx = appContext
                 if (ctx != null) {
@@ -78,11 +91,7 @@ object OfflineStore {
                     val main = active.firstOrNull()
                     if (main == null) {
                         DownloadNotifier.clear(ctx)
-                        // 没有任务时关闭 aria2 进程，不常驻后台
-                        Aria2Rpc.stop()
                     } else {
-                        // 有任务时确保 aria2 已启动
-                        Aria2Rpc.start(ctx)
                         val doneBytes = active.sumOf { it.doneBytes }
                         // total 为 -1/0 的任务按「已下载字节数」兜底，避免总量比已完成还小
                         val totalBytes = active.sumOf { maxOf(it.totalBytes, it.doneBytes) }
@@ -124,7 +133,18 @@ object OfflineStore {
         runCatching {
             val root = rootDir()
             root.mkdirs()
-            File(root, TASKS_FILE).writeText(gson.toJson(_tasks.value))
+            atomicWrite(File(root, TASKS_FILE), gson.toJson(_tasks.value))
+        }
+    }
+
+    /** 原子写：写 .tmp 后 rename 替换。强杀进程不会留下写一半的损坏 JSON（旧实现直接 writeText）。 */
+    private fun atomicWrite(file: File, content: String) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(content)
+        if (!tmp.renameTo(file)) {
+            // rename 失败（跨设备等）退回直接写
+            file.writeText(content)
+            tmp.delete()
         }
     }
 
@@ -167,7 +187,7 @@ object OfflineStore {
         runCatching {
             val root = rootDir()
             root.mkdirs()
-            File(root, INDEX_FILE).writeText(gson.toJson(list))
+            atomicWrite(File(root, INDEX_FILE), gson.toJson(list))
         }
     }
 
@@ -177,9 +197,14 @@ object OfflineStore {
         return if (f.exists()) f.absolutePath else null
     }
 
-    fun findLocal(vodName: String, episodeName: String): String? {
+    fun findLocal(vodName: String, episodeName: String, url: String? = null): String? {
         val ep = _episodes.value.firstOrNull { it.vodName == vodName && it.episodeName == episodeName }
             ?: return null
+        // 清晰度/线路切换防护：同名同集但 URL 不同（不同清晰度 path 不同）时不能命中旧缓存，
+        // 否则切清晰度实际还在播本地旧文件。URL 比较用稳定键（忽略 token/query 差异）。
+        if (url != null && ep.url.isNotBlank() && taskKeyOf(vodName, episodeName, url) != ep.key) {
+            return null
+        }
         val f = File(File(rootDir(), ep.key), ep.fileName)
         return if (f.exists()) f.absolutePath else null
     }
@@ -214,6 +239,12 @@ object OfflineStore {
         // - 文件没了（被清理/删过）→ 重置任务状态，重新入队下载
         //   否则会"点了缓存没反应"：key 忽略 query 所以永远命中旧任务。
         val existing = d.taskOf(key)
+        // 进行中/已暂停的同 key 任务直接复用：旧逻辑会 put 全新任务把状态打回 QUEUED，
+        // RUNNING 任务进度清零、PAUSED 任务被自动开下（覆盖用户暂停意图）。
+        if (existing != null &&
+            (existing.state == TaskState.RUNNING || existing.state == TaskState.QUEUED ||
+                existing.state == TaskState.PAUSED)
+        ) return key
         if (existing != null && existing.state != TaskState.FAILED && existing.state != TaskState.CANCELED) {
             val doneFile = File(d.taskDir(key), existing.fileName)
             if (doneFile.exists() && doneFile.length() > 0) return key
@@ -354,6 +385,8 @@ object OfflineStore {
                 tmp,
                 onProgress = { written -> d.updateExternalProgress(task.key, written) },
                 isCanceled = { d.isCanceled(task.key) || d.isStopped(task.key) },
+                // 断点续传：暂停/中断后从已连续完成的分片继续（tmp 保留不删）
+                resumeState = File(dir, task.fileName + ".resume"),
             ).let { skipped -> hlsSkipped = skipped.coerceAtLeast(0) }
             if (d.isCanceled(task.key)) return
             if (d.isStopped(task.key)) {
@@ -408,6 +441,14 @@ object OfflineStore {
 
     /** 彻底删除：任务、目录、索引三处同时清掉。 */
     fun deleteOffline(key: String) {
+        // 切后台线程：通知栏删除按钮在 BroadcastReceiver 主线程触发，
+        // 目录含 GB 级视频+16 分片时递归删除数秒会 ANR
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            deleteOfflineSync(key)
+        }
+    }
+
+    private fun deleteOfflineSync(key: String) {
         aria2Gid.remove(key)
         requireDownloader().cancel(key)
         _episodes.value = _episodes.value.filterNot { it.key == key }

@@ -82,20 +82,23 @@ class SegmentedDownloader(
         // 不是真在下载，放行重跑。只有真活跃（stops 有 key）才挡重复启动。
         val active = stops.containsKey(key)
         if (task.state == TaskState.RUNNING && active) return@withContext
-        com.github.avbox.osc.util.DiagLog.i("CACHE", "run enter ${task.episodeName} state=${task.state} active=$active")
-        val stop = AtomicBoolean(false)
-        val cancel = AtomicBoolean(false)
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "run enter ${task.episodeName} state=${task.state} active=$active (resume/pump)")
+        // 继承已有的 stop/cancel 标志：入队后立刻点暂停时，pause() 先置了 stops=true，
+        // 旧实现用全新 false 标志覆盖导致暂停被无视、自动开下。
+        val stop = stops[key] ?: AtomicBoolean(false)
+        val cancel = cancels[key] ?: AtomicBoolean(false)
         stops[key] = stop
         cancels[key] = cancel
         mutate(key) { it.copy(state = TaskState.RUNNING, error = null) }
         try {
-            download(key, task, stop, cancel)
-            if (cancel.get()) {
-                mutate(key) { it.copy(state = TaskState.CANCELED) }
-            } else if (stop.get()) {
-                mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
-            } else {
-                mutate(key) { it.copy(state = TaskState.DONE, doneBytes = it.totalBytes) }
+            // download() 吞掉一切异常并自行置 FAILED 后正常返回（旧实现 run 收尾
+            // 只看标志位，把 FAILED 覆盖成 DONE → 文件不存在却显示已完成）。
+            // 现在按返回的终态判定：FAILED 分支不覆盖（error 已由 download 写入）。
+            when (download(key, task, stop, cancel)) {
+                TaskState.CANCELED -> mutate(key) { it.copy(state = TaskState.CANCELED) }
+                TaskState.PAUSED -> mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+                TaskState.DONE -> mutate(key) { it.copy(state = TaskState.DONE, doneBytes = it.totalBytes) }
+                else -> { /* FAILED 已由 download 内部置位（含 error），不覆盖 */ }
             }
         } catch (t: Throwable) {
             if (cancel.get()) {
@@ -115,6 +118,7 @@ class SegmentedDownloader(
     fun pause(key: String) {
         // 任务可能还没开始（stops 里没有），先确保有标志再置位
         stops.getOrPut(key) { AtomicBoolean(false) }.set(true)
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "pause $key")
         mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
     }
 
@@ -190,6 +194,7 @@ class SegmentedDownloader(
 
     /** 取消：中断线程、彻底移除任务与目录，不再参与恢复。 */
     fun cancel(key: String) {
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "cancel $key")
         cancels[key]?.set(true)
         stops[key]?.set(true)
         tasks.remove(key)
@@ -199,13 +204,15 @@ class SegmentedDownloader(
 
     fun remove(key: String) = cancel(key)
 
-    private suspend fun download(key: String, task: DownloadTask, stop: AtomicBoolean, cancel: AtomicBoolean) {
+    /** 直链下载：返回最终任务状态（SUCCESS 之外所有路径都自行置位含 error 的状态）。 */
+    private suspend fun download(key: String, task: DownloadTask, stop: AtomicBoolean, cancel: AtomicBoolean): TaskState {
         // 直链下载整份委托给 FongMi 的 FmDownload（久经考验：探测合并进首个请求、并发分片、
         // If-Range/ETag 校验、断点续传、Range 不支持时降级顺序下载）。速度与探测准度对齐 EasyBox。
         com.github.avbox.osc.util.DiagLog.i("CACHE", "fm download enter ${task.episodeName}")
         mutate(key) { it.copy(state = TaskState.RUNNING, error = null) }
         val dir = taskDir(key)
         dir.mkdirs()
+        // （守卫已在 run() 处理，此处不会再有 RUNNING 残留路径）
         val target = File(dir, task.fileName)
         val signal = android.os.CancellationSignal()
         // 监视 stop/cancel：置位即取消 FmDownload（它会保存分片元数据，下次续传）。
@@ -220,12 +227,20 @@ class SegmentedDownloader(
                     break
                 }
             }
-            if (stop.get() || cancel.get()) signal.cancel()
+            if (stop.get() || cancel.get()) {
+                // 区分本地取消与服务器 RST_STREAM(CANCEL)：这条日志出现=本机置位了 stop/cancel
+                com.github.avbox.osc.util.DiagLog.i(
+                    "CACHE",
+                    "watcher local-stop ${task.episodeName} stop=${stop.get()} cancel=${cancel.get()}",
+                )
+                signal.cancel()
+            }
         }
         watcher.isDaemon = true
         watcher.start()
         com.github.avbox.osc.util.DiagLog.i("CACHE", "fm direct start url=${task.url.take(80)} threads=$threadCount")
         try {
+            // finally done.set(true)：失败/重试路径也退出 watcher（旧实现泄漏轮询线程）
             val dl = FmDownload(task.url, target)
             dl.threads(threadCount)
             dl.headers(task.headers)
@@ -252,19 +267,26 @@ class SegmentedDownloader(
                     }
                 })
             }
-            done.set(true)
             if (cancel.get()) {
                 mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
+                return TaskState.CANCELED
             } else if (stop.get()) {
                 mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+                return TaskState.PAUSED
             } else if (ok != null && ok.exists()) {
                 mutate(key) { it.copy(state = TaskState.DONE, doneBytes = ok.length(), totalBytes = ok.length(), speedBps = 0) }
                 File(dir, COMPLETE_FLAG).writeText(task.url)
+                return TaskState.DONE
             } else {
                 mutate(key) { it.copy(state = TaskState.FAILED, error = "download produced no file") }
+                return TaskState.FAILED
             }
         } catch (t: Throwable) {
             AppLog.e("FmDownload", t)
+            com.github.avbox.osc.util.DiagLog.i(
+                "CACHE",
+                "fm direct error ${task.episodeName} stop=${stop.get()} cancel=${cancel.get()} done=${done.get()} msg=${t.message?.take(60)}",
+            )
             com.github.avbox.osc.util.DiagLog.e("CACHE", "fm direct error ${task.episodeName}", t)
             // 限并发的 CDN 会掐多连接（StreamReset/CANCEL/连接重置）：并发失败时
             // 降为 2 线程重试一次，还不行再降 1（单线程），保证"能下完"而不是整单失败。
@@ -293,14 +315,12 @@ class SegmentedDownloader(
             if (retryable && isCdnThrottle && threadCount > 2) {
                 com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry lower concurrency ${task.episodeName} threads=2 (cdn throttle)")
                 stop.set(false); cancel.set(false)
-                downloadWithThreads(key, task, stop, cancel, 2)
-                return
+                return downloadWithThreads(key, task, stop, cancel, 2)
             }
             if (retryable && isCdnThrottle && threadCount <= 2) {
                 com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry single ${task.episodeName} threads=1 (cdn throttle)")
                 stop.set(false); cancel.set(false)
-                downloadWithThreads(key, task, stop, cancel, 1)
-                return
+                return downloadWithThreads(key, task, stop, cancel, 1)
             }
             if (retryable && !isCdnThrottle) {
                 // 断网/闪断：3s×最多 4 次等网络恢复，原线程数继续（用户确认断网重连自动续下是对的）
@@ -323,11 +343,16 @@ class SegmentedDownloader(
             }
             if (cancel.get()) {
                 mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
+                return TaskState.CANCELED
             } else if (stop.get()) {
                 mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+                return TaskState.PAUSED
             } else {
                 mutate(key) { it.copy(state = TaskState.FAILED, error = t.message ?: t.javaClass.simpleName) }
+                return TaskState.FAILED
             }
+        } finally {
+            done.set(true)
         }
     }
 
@@ -338,7 +363,7 @@ class SegmentedDownloader(
         stop: AtomicBoolean,
         cancel: AtomicBoolean,
         threads: Int,
-    ) {
+    ): TaskState {
         val dir = taskDir(key)
         dir.mkdirs()
         val target = File(dir, task.fileName)
@@ -379,27 +404,35 @@ class SegmentedDownloader(
                     }
                 })
             }
-            done.set(true)
             if (cancel.get()) {
                 mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
+                return TaskState.CANCELED
             } else if (stop.get()) {
                 mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+                return TaskState.PAUSED
             } else if (ok != null && ok.exists()) {
                 mutate(key) { it.copy(state = TaskState.DONE, doneBytes = ok.length(), totalBytes = ok.length(), speedBps = 0) }
                 File(dir, COMPLETE_FLAG).writeText(task.url)
+                return TaskState.DONE
             } else {
                 mutate(key) { it.copy(state = TaskState.FAILED, error = "download produced no file") }
+                return TaskState.FAILED
             }
         } catch (t: Throwable) {
             AppLog.e("FmDownload", t)
             com.github.avbox.osc.util.DiagLog.e("CACHE", "fm retry error ${task.episodeName} threads=$threads", t)
             if (cancel.get()) {
                 mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
+                return TaskState.CANCELED
             } else if (stop.get()) {
                 mutate(key) { it.copy(state = TaskState.PAUSED, speedBps = 0) }
+                return TaskState.PAUSED
             } else {
                 mutate(key) { it.copy(state = TaskState.FAILED, error = t.message ?: t.javaClass.simpleName) }
+                return TaskState.FAILED
             }
+        } finally {
+            done.set(true)
         }
     }
 

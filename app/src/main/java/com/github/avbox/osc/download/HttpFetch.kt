@@ -108,7 +108,16 @@ object HttpFetch {
             if (!resp.isSuccessful) throw IllegalStateException("http ${resp.code} for $url")
             val body = resp.body ?: return ByteArray(0)
             val buf = ByteArray(count)
-            val n = body.byteStream().use { it.read(buf) }
+            // read() 只保证 ≥1 字节，首包分片可能只回 "#EXTM" → 误判 m3u8 为直链。循环读满。
+                    val n = body.byteStream().use { input ->
+                        var total = 0
+                        while (total < buf.size) {
+                            val r = input.read(buf, total, buf.size - total)
+                            if (r <= 0) break
+                            total += r
+                        }
+                        total
+                    }
             return if (n <= 0) ByteArray(0) else buf.copyOf(n)
         }
     }

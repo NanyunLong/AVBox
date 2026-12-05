@@ -136,9 +136,20 @@ class HlsDownloader(
         return if (est > 0) est else -1L
     }
 
-    fun download(playlist: HlsPlaylist, target: File, onProgress: (Long) -> Unit, isCanceled: () -> Boolean): Int {
+    /**
+     * HLS 断点续传：resumeState 为进度文件（记录已连续完成的分片数）。
+     * TS 按序写入，tmp 已写入部分 = 前 N 个分片的总和；校验一致才续传，否则从头。
+     */
+    fun download(
+        playlist: HlsPlaylist,
+        target: File,
+        onProgress: (Long) -> Unit,
+        isCanceled: () -> Boolean,
+        resumeState: File? = null,
+    ): Int {
         target.parentFile?.mkdirs()
-        val keyCache = HashMap<String, ByteArray>()
+        // 并发分片共享：AES-128 key 缓存必须线程安全（getOrPut 在 HashMap 上非原子）
+        val keyCache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
         val segments = playlist.segments
         if (segments.isEmpty()) return 0
         // 并发分片下载（对齐 EasyBox）：旧实现 for 循环串行逐个下，单连接慢。
@@ -167,13 +178,50 @@ class HlsDownloader(
             dnsPool.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)
         }
         val completion = ExecutorCompletionService<Result>(workers)
-        com.github.avbox.osc.util.DiagLog.i("CACHE", "hls concurrent download start segments=${segments.size} threads=$maxThreads")
+        // 断点续传：状态文件格式 "分片数|首片URL指纹|已连续完成数"。
+        // playlist 变化（分片数/首片不同）则视为不可续传，从头下。
+        var startIdx = 0
+        if (resumeState != null && resumeState.exists() && target.exists() && target.length() > 0) {
+            // 状态格式：分片数|首片URL指纹|已连续完成分片数|已写入字节数
+            // 完整性关键：已写字节数必须与 tmp 实际长度一致，否则 = 中间有重复/缺块，
+            // 拼接出来是错位文件（播放花屏）——直接从头重下，绝不续拼
+            val parts = runCatching { resumeState.readText().trim().split("|") }.getOrDefault(emptyList())
+            val savedSegs = parts.getOrNull(0)?.toIntOrNull() ?: 0
+            val savedFp = parts.getOrNull(1) ?: ""
+            val savedContig = parts.getOrNull(2)?.toLongOrNull() ?: 0L
+            val savedBytes = parts.getOrNull(3)?.toLongOrNull() ?: -1L
+            val fp = runCatching {
+                java.security.MessageDigest.getInstance("MD5")
+                    .digest((segments.size.toString() + "|" + segments.first().url).toByteArray())
+                    .joinToString("") { "%02x".format(it) }.take(16)
+            }.getOrDefault("")
+            val bytesMatch = savedBytes == target.length()
+            if (savedSegs == segments.size && savedFp == fp && savedContig in 1 until segments.size && bytesMatch) {
+                startIdx = savedContig.toInt()
+                com.github.avbox.osc.util.DiagLog.i(
+                    "CACHE",
+                    "hls resume from idx=$startIdx bytes=$savedBytes tmpLen=${target.length()}",
+                )
+            } else {
+                com.github.avbox.osc.util.DiagLog.i(
+                    "CACHE",
+                    "hls resume invalid: segsMatch=${savedSegs == segments.size} fpMatch=${savedFp == fp} " +
+                        "bytesMatch=$bytesMatch (saved=$savedBytes tmp=${target.length()}) restart",
+                )
+            }
+        }
+        com.github.avbox.osc.util.DiagLog.i("CACHE", "hls concurrent download start segments=${segments.size} threads=$maxThreads startIdx=$startIdx")
         val total = AtomicLong(0L)
         var lastProgress = 0L
         var lastProgressTs = 0L
         try {
-        target.outputStream().buffered().use { out ->
-            var nextWrite = 0
+        java.io.FileOutputStream(target, startIdx > 0).buffered().use { out ->
+            if (startIdx > 0) {
+                // append 模式从文件尾续写；总进度从已写入字节数起步
+                total.addAndGet(target.length())
+                onProgress(total.get())
+            }
+            var nextWrite = startIdx
             var skipped = 0
             // 自适应并发窗口：
             // - 失败变多说明被 CDN 限流 → 收缩（保底 4）
@@ -186,7 +234,9 @@ class HlsDownloader(
             val maxWindow = 16
             var sinceGrow = 0
             val pending = HashMap<Int, Future<Result>>()
-            var submitted = 0
+            // 提交起点与续传起点对齐：startIdx>0 时若仍从 0 提交，主循环 remove(nextWrite=startIdx)
+            // 会取不到 Future → NPE（暂停继续必失败的根因）
+            var submitted = startIdx
             while (nextWrite < segments.size || pending.isNotEmpty()) {
                 if (isCanceled()) return -1
                 // 补满并发窗口
@@ -200,7 +250,11 @@ class HlsDownloader(
                 // 单片 5 次重试仍失败（或超时）时跳过该片继续，避免个别坏片拖死整单（实测 0B/1.5M 卡死）。
                 com.github.avbox.osc.util.DiagLog.i("CACHE", "hls waiting idx=$nextWrite submitted=$submitted window=$window")
                 val result = try {
-                    pending.remove(nextWrite)!!.get()
+                    // 安全取：理论上 submitted 循环保证 pending 覆盖 nextWrite，
+                    // 防御性处理避免任何不一致直接 NPE 崩任务
+                    pending.remove(nextWrite)?.get() ?: throw IllegalStateException(
+                        "future missing for idx=$nextWrite submitted=$submitted",
+                    )
                 } catch (e: java.util.concurrent.ExecutionException) {
                     com.github.avbox.osc.util.DiagLog.i("CACHE", "hls skip idx=$nextWrite reason=${e.cause?.message?.take(80)}")
                     null
@@ -224,6 +278,16 @@ class HlsDownloader(
                 }
                 out.write(result.data)
                 val now = total.addAndGet(result.data.size.toLong())
+                // 断点续传状态：每片完成即落盘（~60B/次，量级无害）。
+                // 字节数与分片数同时记录，恢复时二者必须与 tmp 实际长度/playlist 双重吻合才续传
+                if (resumeState != null) {
+                    runCatching {
+                        val fp = java.security.MessageDigest.getInstance("MD5")
+                            .digest((segments.size.toString() + "|" + segments.first().url).toByteArray())
+                            .joinToString("") { "%02x".format(it) }.take(16)
+                        resumeState.writeText("${segments.size}|$fp|${nextWrite + 1}|$now")
+                    }
+                }
                 if (now - lastProgress > 1_048_576L || System.currentTimeMillis() - lastProgressTs > 500) {
                     lastProgress = now
                     lastProgressTs = System.currentTimeMillis()
@@ -232,6 +296,7 @@ class HlsDownloader(
                 }
             }
             onProgress(total.get())
+            if (resumeState != null) runCatching { resumeState.delete() }
             if (skipped > 0) {
                 com.github.avbox.osc.util.DiagLog.i("CACHE", "hls done with $skipped skipped of ${segments.size}")
             }
@@ -245,7 +310,7 @@ class HlsDownloader(
     private class Result(val data: ByteArray)
 
     /** 取单个分片（含 AES-128 解密）。重试 5 次、退避 0.5s/1s/2s/4s 递增，尽量把暂时性失败救回来。 */
-    private fun fetchSegmentBytes(seg: HlsSegment, keyCache: HashMap<String, ByteArray>): Result {
+    private fun fetchSegmentBytes(seg: HlsSegment, keyCache: MutableMap<String, ByteArray>): Result {
         var lastErr: Throwable? = null
         repeat(5) { attempt ->
             if (attempt > 0) Thread.sleep(500L shl (attempt - 1))
