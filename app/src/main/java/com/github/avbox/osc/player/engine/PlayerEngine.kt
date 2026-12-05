@@ -810,10 +810,10 @@ class PlayerEngine(
         val sizeChanged = width != lastOutputWidth || height != lastOutputHeight
         lastOutputWidth = width
         lastOutputHeight = height
-        AppLog.i(
-            "echo-output-size: ${width}x$height changed=$sizeChanged" +
-                " renderers=" + videoRenderers.size + " effects=" + videoEffectsOpen +
-                " outputInvalid=" + videoOutputInvalid + " surfacePresent=" + outputSurfacePresent,
+        com.github.avbox.osc.util.DiagLog.i(
+            "KERNEL", "outputRes ${width}x$height changed=$sizeChanged" +
+                " renderers=${videoRenderers.size} effects=$videoEffectsOpen" +
+                " invalid=$videoOutputInvalid surfacePresent=$outputSurfacePresent"
         )
         if (!outputSurfacePresent) {
             pendingOutputWidth = width
