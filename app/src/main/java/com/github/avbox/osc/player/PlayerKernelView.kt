@@ -138,6 +138,30 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
     override val renderIsSurface: Boolean
         get() = renderView()?.getView() is SurfaceView
 
+    /** 悬浮窗用：把渲染视图从 playerFrame 摘出（纯 View reparent，不销毁 surface、不重绑播放器）。 */
+    fun pipDetachRenderView(): View? {
+        val render = renderView() ?: return null
+        val view = render.getView()
+        if (view.parent is ViewGroup) {
+            (view.parent as ViewGroup).removeView(view)
+        }
+        return view
+    }
+
+    /** 悬浮窗用：把渲染视图挂回 playerFrame（退出悬浮窗）。 */
+    fun pipAttachRenderView(view: View) {
+        if (view.parent is ViewGroup && view.parent !== playerFrame) {
+            (view.parent as ViewGroup).removeView(view)
+        }
+        if (view.parent !== playerFrame) {
+            playerFrame.addView(
+                view,
+                0,
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER),
+            )
+        }
+    }
+
     override fun factoryRenderType(): Int =
         if (renderViewFactory() is EngineTextureRenderViewFactory) 0 else 1
 

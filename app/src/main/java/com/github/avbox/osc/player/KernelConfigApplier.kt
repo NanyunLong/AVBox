@@ -19,6 +19,8 @@ object KernelConfigApplier {
         renderType = playerCfg.optInt("pr", renderType)
         scale = playerCfg.optInt("sc", scale)
         exoDecode = playerCfg.optString("exo", exoDecode)
+        // 悬浮窗开启时强制 Texture：渲染视图要跨窗口 reparent，SurfaceView 无法迁移
+        if (KV.get(KVKeys.PIP_ON_LEAVE, false)) renderType = 0
         val exoDecodeChanged = applyExoDecode(exoDecode)
         val renderViewFactory: PlayerRenderViewFactory = when (renderType) {
             1 -> EngineSurfaceRenderViewFactory.create()

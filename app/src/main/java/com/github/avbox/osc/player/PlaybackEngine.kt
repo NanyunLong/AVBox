@@ -120,9 +120,10 @@ class PlaybackEngine(context: Context) : PlaybackHostApi, VideoCodecObserver {
         val view = PlayerKernelView(ctx)
         view.videoCodecObserver = this
         view.setRenderViewFactory(
-            if (KV.get(KVKeys.PLAY_RENDER, 1) == 1) {
+            if (KV.get(KVKeys.PLAY_RENDER, 1) == 1 && !KV.get(KVKeys.PIP_ON_LEAVE, false)) {
                 EngineSurfaceRenderViewFactory.create()
             } else {
+                // 悬浮窗开启时强制 Texture：渲染视图要跨窗口 reparent，SurfaceView 无法迁移
                 EngineTextureRenderViewFactory.create()
             }
         )
@@ -270,7 +271,8 @@ class PlaybackEngine(context: Context) : PlaybackHostApi, VideoCodecObserver {
     fun isReleased(): Boolean = released
 
     /** 用户配置的渲染类型：1=SurfaceView，其余=TextureView（与 KernelConfigApplier.applyConfig 一致）。 */
-    private fun configuredRenderType(): Int = KV.get(KVKeys.PLAY_RENDER, 1)
+    private fun configuredRenderType(): Int =
+        if (KV.get(KVKeys.PIP_ON_LEAVE, false)) 0 else KV.get(KVKeys.PLAY_RENDER, 1)
 
     fun attach(page: PlaybackPage) {
         if (released) return

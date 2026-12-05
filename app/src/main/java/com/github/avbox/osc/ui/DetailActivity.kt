@@ -475,28 +475,26 @@ class DetailActivity : BaseActivity(), PageHost {
 
     private fun tryEnterPip() {
         pipEnterAtMs = SystemClock.elapsedRealtime()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (!com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false)) return
-        if (isInPictureInPictureMode) return
-        if (!isFullBox()) return
         val container = playContainer ?: return
         // 只是暂停在详情页时不必进画中画
         if (container.viewBridge().playState() != com.github.avbox.osc.player.core.PlayState.PLAYING) return
-        // 进 PiP 前先收起所有呼出的控件和跳过片头，避免它们卡在小窗里
+        // 进小窗前先收起所有呼出的控件，避免残留
         runCatching {
             container.uiState().pipMode = true
             container.uiState().updateControlsVisible(false)
             container.uiState().updateTopLeftVisible(false)
             container.uiState().updateTopRightVisible(false)
-            // 竖屏全屏时旋转/锁定侧键可能处于 SHOWN：一并收掉，
-            // 否则进 PiP 后它们会冻结在小窗画面里
             container.uiState().updateLockState(
                 com.github.avbox.osc.player.state.LockVisibility.GONE,
             )
-            // 弹幕是独立原生 View（playerFrame 内），不随 Compose 控件层隐藏，
-            // 进 PiP 时通过 DanmuLoadController.setOverlayHidden 隐藏，退出时恢复
             container.danmuLoadController?.setOverlayHidden(true)
         }
+        // 优先自绘悬浮小窗（纯 View reparent，无黑屏无重连）；无悬浮窗权限则回退系统 PiP
+        if (enterPipFloat()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (isInPictureInPictureMode) return
+        if (!isFullBox()) return
         runCatching {
             setPictureInPictureParams(
                 PictureInPictureParams.Builder()
@@ -504,8 +502,65 @@ class DetailActivity : BaseActivity(), PageHost {
                     .build(),
             )
             enterPictureInPictureMode()
-            AppLog.i("echo-pip enter")
+            AppLog.i("echo-pip enter (system fallback)")
         }.onFailure { AppLog.e("DetailActivity", it) }
+    }
+
+    /** 自绘悬浮小窗：把渲染视图 reparent 进悬浮窗（纯 View 操作，surface 不销毁）。 */
+    private fun enterPipFloat(): Boolean {
+        if (com.github.avbox.osc.player.PiPFloatManager.isShowing) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        if (!android.provider.Settings.canDrawOverlays(this)) return false
+        val container = playContainer ?: return false
+        val kernel = container.kernelView ?: return false
+        val renderView = kernel.pipDetachRenderView() ?: return false
+        val ok = com.github.avbox.osc.player.PiPFloatManager.show(this, renderView, floatListener)
+        if (!ok) {
+            kernel.pipAttachRenderView(renderView)
+            return false
+        }
+        com.github.avbox.osc.util.DiagLog.i("PIP", "float enter (reparent)")
+        return true
+    }
+
+    /** 收起悬浮小窗：渲染视图挂回 playerFrame。 */
+    private fun collapsePipFloat() {
+        if (!com.github.avbox.osc.player.PiPFloatManager.isShowing) return
+        val kernel = playContainer?.kernelView
+        com.github.avbox.osc.player.PiPFloatManager.hide { view ->
+            runCatching { kernel?.pipAttachRenderView(view) }
+        }
+        runCatching {
+            val c = playContainer
+            c?.uiState()?.pipMode = false
+            c?.danmuLoadController?.setOverlayHidden(false)
+        }
+        com.github.avbox.osc.util.DiagLog.i("PIP", "float collapsed")
+    }
+
+    private val floatListener = object : com.github.avbox.osc.player.OnPiPActionListener {
+        override fun onPauseToggle() {
+            val kernel = playContainer?.kernelView ?: return
+            if (kernel.isPlaying) kernel.pause() else kernel.resume()
+        }
+
+        override fun onExpand() {
+            // 单击悬浮窗：收起小窗并回到播放页
+            collapsePipFloat()
+            val intent = Intent(this@DetailActivity, DetailActivity::class.java)
+            intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            startActivity(intent)
+        }
+
+        override fun onClose() {
+            // 叉掉小窗：停引擎 + 关播放页，后台无声
+            com.github.avbox.osc.player.PiPFloatManager.hide { view ->
+                runCatching { playContainer?.kernelView?.pipAttachRenderView(view) }
+            }
+            com.github.avbox.osc.util.DiagLog.i("PIP", "float closed by user: stop playback")
+            stopPlaybackForPipClosed()
+            finish()
+        }
     }
 
     override fun onPictureInPictureModeChanged(
@@ -557,6 +612,10 @@ class DetailActivity : BaseActivity(), PageHost {
 
     override fun onResume() {
         super.onResume()
+        // 用户主动回播放页：自动收起悬浮小窗（渲染视图挂回，续播无重连）
+        if (com.github.avbox.osc.player.PiPFloatManager.isShowing) {
+            collapsePipFloat()
+        }
         lastVodInfo = vm.vodInfo
         applyStatusBarAppearance()
         playContainer?.hostResume()
@@ -606,6 +665,11 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     override fun onDestroy() {
+        // 悬浮小窗兜底清理：播放页销毁时移除悬浮窗（引擎释放由下方 pipMode 逻辑覆盖）
+        if (com.github.avbox.osc.player.PiPFloatManager.isShowing) {
+            com.github.avbox.osc.player.PiPFloatManager.hide { }
+            com.github.avbox.osc.util.DiagLog.i("PIP", "float removed on destroy")
+        }
         // 叉掉画中画兜底：正常扩大回前台不会销毁 Activity（onPictureInPictureModeChanged(false)
         // 已把 pipMode 置 false），只有叉掉 PiP 才会带着 pipMode=true 走到 onDestroy。
         // 无条件 releaseEngineNow() 直接释放真正的播放器内核，杜绝后台出声。
