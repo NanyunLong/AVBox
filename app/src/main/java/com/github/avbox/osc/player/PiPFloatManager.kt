@@ -108,17 +108,23 @@ object PiPFloatManager {
             val b = wm.maximumWindowMetrics.bounds
             val longSide = maxOf(b.width(), b.height())
             val shortSide = minOf(b.width(), b.height())
-            // Application context 的 display 跟系统全局配置走（不随 Activity 冻结），
-            // 比 Activity 侧的 defaultDisplay.rotation 更可靠。
-            val sysCtx = appContext ?: return fallbackSize(wm, longSide, shortSide)
-            val rot = sysCtx.display?.rotation ?: return fallbackSize(wm, longSide, shortSide)
+            // Application context 不是 visual context，直接 .display 会抛
+            // UnsupportedOperationException。用 DisplayManager.getDisplay(DEFAULT_DISPLAY)
+            // 拿系统级 Display 对象（不依赖 context 关联），其 rotation 跟系统全局走。
+            val ctx = appContext
+            val dmr = ctx?.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+            val sysDisplay = dmr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            val rot = sysDisplay?.rotation ?: run {
+                @Suppress("DEPRECATION")
+                wm.defaultDisplay.rotation
+            }
             return if (rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270) {
                 longSide to shortSide
             } else {
                 shortSide to longSide
             }
         }
-        val dm = (appContext ?: return (0 to 0)).resources.displayMetrics
+        val dm = appContext?.resources?.displayMetrics ?: return (0 to 0)
         return dm.widthPixels to dm.heightPixels
     }
 
@@ -226,7 +232,8 @@ object PiPFloatManager {
             view.post {
                 val loc = IntArray(2)
                 view.getLocationOnScreen(loc)
-                val sysRot = appContext?.display?.rotation ?: -1
+                val sysRot = (appContext?.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager)
+                    ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.rotation ?: -1
                 DiagLog.i("PIP", "float placed req=${params.x},${params.y} actual=${loc[0]},${loc[1]} size=${view.width}x${view.height} screen=${screenW}x$screenH sysRot=$sysRot")
             }
         } catch (t: Throwable) {
