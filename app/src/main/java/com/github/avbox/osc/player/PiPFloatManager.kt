@@ -93,9 +93,13 @@ object PiPFloatManager {
 
         val dm = context.resources.displayMetrics
         val w = (dm.widthPixels * 0.62f).toInt()
-        // 按视频真实比例定高（竖屏视频也适配），未知时退回 16:9
+        // 按视频真实比例定高（竖屏视频也适配），未知时退回 16:9。
+        // 横屏时 heightPixels 小（如 1080），上限可能低于下限 → coerceIn 空范围崩溃，
+        // 先保证上限 ≥ 下限再钳制。
         val ratio = if (videoW > 0 && videoH > 0) videoH.toFloat() / videoW else 9f / 16f
-        val h = (w * ratio).roundToInt().coerceIn((w * 0.4f).toInt(), (dm.heightPixels * 0.5f).toInt())
+        val minH = (w * 0.4f).toInt()
+        val maxH = maxOf((dm.heightPixels * 0.5f).toInt(), minH)
+        val h = (w * ratio).roundToInt().coerceIn(minH, maxH)
 
         val params = WindowManager.LayoutParams().apply {
             type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
