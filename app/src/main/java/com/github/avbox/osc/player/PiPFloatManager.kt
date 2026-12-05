@@ -121,23 +121,38 @@ object PiPFloatManager {
         onFailed: ((View) -> Unit)?,
     ) {
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        var lastW = -1
-        var lastH = -1
-        var stableCount = 0
+        // 关键：不能只等 displayMetrics「稳定」——横屏 home 时 Activity 已 onStop，
+        // 它的 displayMetrics 冻结在横屏值(2448x1080)永远不变，轮询会误判「已稳定」
+        // 而拿旧值建窗（日志实锤 screen=2448x1080）。必须等系统侧真实旋转完成：
+        // DisplayManager.getDisplay(DEFAULT_DISPLAY).rotation 跟窗口系统走，不冻结。
+        // 目标方向 = 桌面方向。home 后桌面是竖屏（华硕桌面锁竖屏），等 rotation 回到
+        // 竖屏(0/180)再建窗；若桌面本身横屏（平板/横屏桌面）则等 metrics 与 rotation 一致。
+        val dmr = context.applicationContext.getSystemService(Context.DISPLAY_SERVICE)
+            as? android.hardware.display.DisplayManager
         var tries = 0
         val check = object : Runnable {
             override fun run() {
-                // 用户已关闭/宿主已收回：放弃建窗
                 if (floatView !== view) return
                 tries++
+                val sysDisplay = dmr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+                val rot = sysDisplay?.rotation ?: 0
                 val dm = context.resources.displayMetrics
                 val w = dm.widthPixels
                 val h = dm.heightPixels
-                if (w == lastW && h == lastH) stableCount++ else stableCount = 0
-                lastW = w; lastH = h
-                // 连续 2 次一致（约 160ms 无变化）或超过 1.2s 兜底 → 建窗
-                if (stableCount >= 2 || tries >= 15) {
-                    buildWindow(context, wm, view, videoW, videoH, w, h, onFailed)
+                // metrics 方向与系统 rotation 一致才算就绪：
+                // rot 90/270 → 宽>高；rot 0/180 → 高>宽
+                val metricsLandscape = w > h
+                val rotLandscape = rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270
+                val consistent = metricsLandscape == rotLandscape
+                // 一致且再确认一次（防旋转中途瞬时一致），或 2s 兜底
+                if (consistent || tries >= 25) {
+                    // 用系统 rotation 推导的真实尺寸建窗（不信任可能滞后的 metrics）
+                    val longSide = maxOf(w, h)
+                    val shortSide = minOf(w, h)
+                    val realW = if (rotLandscape) longSide else shortSide
+                    val realH = if (rotLandscape) shortSide else longSide
+                    DiagLog.i("PIP", "float stable rot=$rot dm=${w}x$h consistent=$consistent tries=$tries -> ${realW}x$realH")
+                    buildWindow(context, wm, view, videoW, videoH, realW, realH, onFailed)
                 } else {
                     handler.postDelayed(this, 80L)
                 }
@@ -278,14 +293,18 @@ object PiPFloatManager {
         // 其 display 跟窗口系统走；home 后 resources.displayMetrics 可能冻结在横屏配置
         // （heightPixels=1080 但桌面已竖屏 2448），导致 maxY 算小、只能上半屏拖。
         // 不用 Application context（非 visual，.display 会抛异常）。
+        // 拖动边界用系统级 Display 的实时尺寸（DisplayManager.getDisplay，不依赖
+        // Activity context——home 后 Activity displayMetrics/display 都可能冻结在横屏值）。
         private val liveScreen: android.graphics.Point
             get() {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val d = context.display
-                    if (d != null) {
-                        val m = android.util.DisplayMetrics()
-                        @Suppress("DEPRECATION")
-                        d.getRealMetrics(m)
+                val dmr = context.applicationContext.getSystemService(Context.DISPLAY_SERVICE)
+                    as? android.hardware.display.DisplayManager
+                val d = dmr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+                if (d != null) {
+                    val m = android.util.DisplayMetrics()
+                    @Suppress("DEPRECATION")
+                    d.getRealMetrics(m)
+                    if (m.widthPixels > 0 && m.heightPixels > 0) {
                         return android.graphics.Point(m.widthPixels, m.heightPixels)
                     }
                 }
