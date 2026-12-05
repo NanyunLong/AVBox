@@ -356,27 +356,17 @@ object HttpClients {
             } else {
                 val dns = dnsOverHttps ?: Dns.SYSTEM
                 if (dns === Dns.SYSTEM) return dns.lookup(hostname)
-                // DoH 与系统 DNS 竞速：谁先返回用谁。
-                // 串行回退（先 DoH 失败再系统）会让每次解析多等一个 DoH 超时——
-                // 这正是"加载时快时慢"的形态。竞速后总耗时 = min(DoH, 系统)，不会更慢。
-                val pool = java.util.concurrent.Executors.newCachedThreadPool { r ->
-                    Thread(r, "dns-race").apply { isDaemon = true }
-                }
-                try {
-                    val sysF = pool.submit<List<InetAddress>> { Dns.SYSTEM.lookup(hostname) }
-                    val dohF = pool.submit<List<InetAddress>> { dns.lookup(hostname) }
-                    val sys = runCatching { sysF.get(3, TimeUnit.SECONDS) }.getOrNull()
-                    if (sys != null && sys.isNotEmpty()) return sys
-                    return dohF.get(10, TimeUnit.SECONDS)
+                // DoH 优先：防劫持是 DoH 的本职。实测教训——与系统 DNS"竞速"会优先选中
+                // 系统 DNS 的劣质/污染结果（svip.xgplay20.com 解析到不可达的 198.13.22.166，
+                // 48 个分片连接失败全部被跳过、播放 seek 后新建连接变慢）。
+                // DoH 正常时几十 ms 返回运营商调度的可用 IP；失败/超时才回退系统 DNS。
+                return try {
+                    val res = dns.lookup(hostname)
+                    if (res.isEmpty()) throw java.net.UnknownHostException(hostname)
+                    res
                 } catch (e: Throwable) {
-                    // 两者都失败：最后再试一次系统 DNS（可能瞬时抖动）
-                    return try {
-                        Dns.SYSTEM.lookup(hostname)
-                    } catch (t: java.net.UnknownHostException) {
-                        throw e
-                    }
-                } finally {
-                    pool.shutdownNow()
+                    // DoH 失败/超时：回退系统 DNS 兜底
+                    Dns.SYSTEM.lookup(hostname)
                 }
             }
         }
