@@ -129,36 +129,33 @@ object PiPFloatManager {
         // 竖屏(0/180)再建窗；若桌面本身横屏（平板/横屏桌面）则等 metrics 与 rotation 一致。
         val dmr = context.applicationContext.getSystemService(Context.DISPLAY_SERVICE)
             as? android.hardware.display.DisplayManager
+        // home 时刻的系统 rotation 与方向。横屏 home 时桌面要转竖屏，但旋转有延迟——
+        // 此刻 rotation 可能还没变。等它「离开横屏」再建窗；竖屏 home 不旋转立即出。
+        val startRot = dmr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.rotation ?: 0
+        val startLandscape = startRot == android.view.Surface.ROTATION_90 || startRot == android.view.Surface.ROTATION_270
         var tries = 0
         val check = object : Runnable {
             override fun run() {
                 if (floatView !== view) return
                 tries++
-                val sysDisplay = dmr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-                val rot = sysDisplay?.rotation ?: 0
-                val dm = context.resources.displayMetrics
-                val w = dm.widthPixels
-                val h = dm.heightPixels
-                // metrics 方向与系统 rotation 一致才算就绪：
-                // rot 90/270 → 宽>高；rot 0/180 → 高>宽
-                val metricsLandscape = w > h
+                val rot = dmr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.rotation ?: 0
                 val rotLandscape = rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270
-                val consistent = metricsLandscape == rotLandscape
-                // 一致且再确认一次（防旋转中途瞬时一致），或 2s 兜底
-                if (consistent || tries >= 25) {
-                    // 用系统 rotation 推导的真实尺寸建窗（不信任可能滞后的 metrics）
-                    val longSide = maxOf(w, h)
-                    val shortSide = minOf(w, h)
+                // 就绪：当前方向已不是 home 时的横屏（旋转完成），或 home 时本就竖屏，或兜底
+                val ready = !rotLandscape || !startLandscape || tries >= 30
+                if (ready) {
+                    val dm = context.resources.displayMetrics
+                    val longSide = maxOf(dm.widthPixels, dm.heightPixels)
+                    val shortSide = minOf(dm.widthPixels, dm.heightPixels)
                     val realW = if (rotLandscape) longSide else shortSide
                     val realH = if (rotLandscape) shortSide else longSide
-                    DiagLog.i("PIP", "float stable rot=$rot dm=${w}x$h consistent=$consistent tries=$tries -> ${realW}x$realH")
+                    DiagLog.i("PIP", "float stable rot=$rot startLandscape=$startLandscape tries=$tries -> ${realW}x$realH")
                     buildWindow(context, wm, view, videoW, videoH, realW, realH, onFailed)
                 } else {
-                    handler.postDelayed(this, 80L)
+                    handler.postDelayed(this, 40L)
                 }
             }
         }
-        handler.postDelayed(check, 80L)
+        handler.postDelayed(check, 40L)
     }
 
     private fun buildWindow(
