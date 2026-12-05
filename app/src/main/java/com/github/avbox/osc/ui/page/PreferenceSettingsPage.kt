@@ -302,52 +302,58 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
+                    // 副标题即权限状态，单行：未授权时"授权"二字下划线可点击跳授权页
                     SettingsSwitchRow(
                         title = "退出时画中画播放",
                         leadingIconRes = R.drawable.ic_pref_pip,
-                        subtitle = if (!pipOnLeave) null else if (overlayGranted) "悬浮窗已授权" else "前往授权",
                         checked = pipOnLeave,
                         onCheckedChange = { v ->
                             pipOnLeave = v
                             com.github.avbox.osc.util.KV.put(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, v)
                         },
-                    )
-                    // 未授权时副标题"前往授权"可点击跳系统授权页（下划线样式）
-                    if (pipOnLeave && !overlayGranted) {
-                        val annotated = androidx.compose.ui.text.buildAnnotatedString {
-                            append("前往")
-                            pushStyle(
-                                androidx.compose.ui.text.SpanStyle(
-                                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
-                                )
-                            )
-                            append("授权")
-                            pop()
-                        }
-                        Text(
-                            text = annotated,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(start = 16.dp, bottom = 8.dp)
-                                .clickable {
-                                    runCatching {
-                                        pipContext.startActivity(
-                                            android.content.Intent(
-                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                android.net.Uri.parse("package:" + pipContext.packageName)
-                                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        subtitleContent = if (!pipOnLeave) null else {
+                            {
+                                if (overlayGranted) {
+                                    Text(
+                                        text = "悬浮窗已授权",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    val pipAnnotated = androidx.compose.ui.text.buildAnnotatedString {
+                                        append("前往")
+                                        pushStyle(
+                                            androidx.compose.ui.text.SpanStyle(
+                                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                                            )
                                         )
+                                        append("授权")
+                                        pop()
                                     }
-                                },
-                        )
-                    }
+                                    Text(
+                                        text = pipAnnotated,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.clickable {
+                                            runCatching {
+                                                pipContext.startActivity(
+                                                    android.content.Intent(
+                                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                        android.net.Uri.parse("package:" + pipContext.packageName)
+                                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                    )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = "自定义启动画面",
                         leadingIconRes = R.drawable.ic_taobox_gift,
-                        subtitle = "用图片或视频替换启动画面，等比铺满全屏",
                         valueText = if (splashEnabled) "已启用" else "关闭",
                         onClick = { splashDialog = true },
                     )

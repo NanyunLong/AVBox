@@ -299,6 +299,7 @@ fun SettingsSwitchRow(
     valueText: String? = null,
     enabled: Boolean = true,
     leadingIconRes: Int? = null,
+    subtitleContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -317,7 +318,9 @@ fun SettingsSwitchRow(
         leadingIconRes?.let { RowLeadingIcon(it, enabled) }
         Column(modifier = Modifier.weight(1f)) {
             RowTitle(title = title, enabled = enabled)
-            if (subtitle != null) {
+            if (subtitleContent != null) {
+                subtitleContent()
+            } else if (subtitle != null) {
                 RowSubtitle(text = subtitle, enabled = enabled, maxLines = subtitleMaxLines)
             }
         }
