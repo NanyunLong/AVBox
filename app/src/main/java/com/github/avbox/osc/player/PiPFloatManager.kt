@@ -103,6 +103,15 @@ object PiPFloatManager {
         val maxH = maxOf((shortSide * 0.5f).toInt(), minH)
         val h = (w * ratio).roundToInt().coerceIn(minH, maxH)
 
+        // 真实屏幕尺寸：home 后 Activity 的 displayMetrics 可能停留在横屏配置，
+        // 而实际屏幕已是竖屏桌面 → 初始 y / 拖动 maxY 按错误高度算，表现为只能在上半屏拖。
+        // 用 WindowManager.currentWindowMetrics 取窗口系统眼里的实时屏幕尺寸。
+        val (screenW, screenH) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = wm.currentWindowMetrics.bounds
+            b.width() to b.height()
+        } else {
+            dm.widthPixels to dm.heightPixels
+        }
         val params = WindowManager.LayoutParams().apply {
             type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -116,8 +125,8 @@ object PiPFloatManager {
             gravity = Gravity.TOP or Gravity.START
             width = w
             height = h
-            x = ((dm.widthPixels - w) / 2)
-            y = ((dm.heightPixels * 0.62f) - h / 2f).roundToInt()
+            x = ((screenW - w) / 2)
+            y = ((screenH * 0.62f) - h / 2f).roundToInt()
         }
         layoutParams = params
 
@@ -198,15 +207,23 @@ object PiPFloatManager {
         private val pauseBtn: ImageButton
         private val controlsBar: LinearLayout
 
-        // 拖动边界用窗口实际所在屏幕的实时尺寸（横竖屏切换后 displayMetrics 可能滞后）
-        val maxX: Int get() {
-            val dm = resources.displayMetrics
-            return (dm.widthPixels - measuredWidth).coerceAtLeast(0)
-        }
-        val maxY: Int get() {
-            val dm = resources.displayMetrics
-            return (dm.heightPixels - measuredHeight).coerceAtLeast(0)
-        }
+        // 拖动边界用 WindowManager 的真实屏幕尺寸（currentWindowMetrics），
+        // 不用 resources.displayMetrics——后者跟随 Activity 配置，home 后可能
+        // 停留在竖屏值（heightPixels=2448 但实际横屏只有 1080），导致 maxY 算错、
+        // 窗口被 coerceIn 钳到错误范围（表现为只能在上半屏拖）。
+        private val realScreenSize: android.graphics.Point
+            get() {
+                val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+                    val b = wm.currentWindowMetrics.bounds
+                    android.graphics.Point(b.width(), b.height())
+                } else {
+                    val dm = resources.displayMetrics
+                    android.graphics.Point(dm.widthPixels, dm.heightPixels)
+                }
+            }
+        val maxX: Int get() = (realScreenSize.x - measuredWidth).coerceAtLeast(0)
+        val maxY: Int get() = (realScreenSize.y - measuredHeight).coerceAtLeast(0)
 
         private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
         private val mainHandler = Handler(Looper.getMainLooper())
