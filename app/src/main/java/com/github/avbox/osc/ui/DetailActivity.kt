@@ -527,7 +527,8 @@ class DetailActivity : BaseActivity(), PageHost {
             com.github.avbox.osc.util.DiagLog.i("PIP", "float skip: renderView null")
             return false
         }
-        val ok = com.github.avbox.osc.player.PiPFloatManager.show(this, renderView, floatListener)
+        val vs = kernel.videoSize
+        val ok = com.github.avbox.osc.player.PiPFloatManager.show(this, renderView, vs[0], vs[1], floatListener)
         if (!ok) {
             kernel.pipAttachRenderView(renderView)
             com.github.avbox.osc.util.DiagLog.i("PIP", "float show failed")
@@ -541,8 +542,13 @@ class DetailActivity : BaseActivity(), PageHost {
     private fun collapsePipFloat() {
         if (!com.github.avbox.osc.player.PiPFloatManager.isShowing) return
         val kernel = playContainer?.kernelView
+        // 挂回前恢复宿主的缩放模式（悬浮窗内强制了 DEFAULT fit）
+        val hostScale = com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_SCALE, 0)
         com.github.avbox.osc.player.PiPFloatManager.hide { view ->
-            runCatching { kernel?.pipAttachRenderView(view) }
+            runCatching {
+                (view as? com.github.avbox.osc.player.host.PlayerRenderView)?.setScaleType(hostScale)
+                kernel?.pipAttachRenderView(view)
+            }
         }
         runCatching {
             val c = playContainer
@@ -560,10 +566,29 @@ class DetailActivity : BaseActivity(), PageHost {
         override fun onPauseToggle() {
             val kernel = playContainer?.kernelView ?: return
             if (kernel.isPlaying) kernel.pause() else kernel.resume()
+            com.github.avbox.osc.player.PiPFloatManager.syncPauseIcon(!kernel.isPlaying)
+        }
+
+        override fun onSeek(seconds: Int) {
+            val kernel = playContainer?.kernelView ?: return
+            kernel.seekTo((kernel.currentPosition + seconds * 1000L).coerceAtLeast(0L))
+        }
+
+        override fun onPrevEpisode() {
+            val info = vm.vodInfo ?: return
+            val idx = (info.playIndex ?: 0) - 1
+            if (idx >= 0) vm.onEpisodeClick(idx)
+        }
+
+        override fun onNextEpisode() {
+            val info = vm.vodInfo ?: return
+            val list = info.seriesMap?.get(info.playFlag) ?: return
+            val idx = (info.playIndex ?: 0) + 1
+            if (idx < list.size) vm.onEpisodeClick(idx)
         }
 
         override fun onExpand() {
-            // 单击悬浮窗：收起小窗并回到播放页（保持全屏状态，不触发退出全屏）
+            // 控件条"返回播放页"：收起小窗并回到播放页（保持全屏状态，不触发退出全屏）
             collapsePipFloat()
             val intent = Intent(this@DetailActivity, DetailActivity::class.java)
             intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)

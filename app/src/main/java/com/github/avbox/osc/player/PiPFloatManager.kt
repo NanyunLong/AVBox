@@ -1,15 +1,28 @@
 package com.github.avbox.osc.player
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
-import android.util.DisplayMetrics
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import com.github.avbox.osc.R
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.DiagLog
 import kotlin.math.abs
@@ -23,6 +36,9 @@ import kotlin.math.sqrt
  * 返回播放页时反向挂回。全程不调 addDisplay / release / detachVideoSurface，
  * TextureView 的 onSurfaceTextureDestroyed 返回 false（surface 不销毁），
  * 播放器对 surface 的绑定不受 View 层级变化影响 —— 无黑屏、无重连。
+ *
+ * 交互：单击呼出/隐藏控件条（暂停/快退/快进/上集/下集/返回/关闭），
+ * 拖动移动，双指缩放。出现时淡入+缩放动画。
  */
 object PiPFloatManager {
 
@@ -52,11 +68,23 @@ object PiPFloatManager {
 
     fun layoutParamsCopy(): WindowManager.LayoutParams? = layoutParams
 
+    /** 由宿主驱动暂停按钮图标。 */
+    fun syncPauseIcon(isPaused: Boolean) {
+        floatView?.syncPauseIcon(isPaused)
+    }
+
     /**
      * 显示悬浮窗。[hostView] = 播放页 renderView（将被 reparent 进悬浮窗）。
+     * [videoW]/[videoH] = 视频原始尺寸，用于按真实比例定窗口大小（画面自适应）。
      * 失败返回 false（无权限等），宿主需保持原状。
      */
-    fun show(context: Context, hostView: View, listener: OnPiPActionListener): Boolean {
+    fun show(
+        context: Context,
+        hostView: View,
+        videoW: Int,
+        videoH: Int,
+        listener: OnPiPActionListener,
+    ): Boolean {
         if (floatView != null) return true
         this.listener = listener
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
@@ -65,7 +93,9 @@ object PiPFloatManager {
 
         val dm = context.resources.displayMetrics
         val w = (dm.widthPixels * 0.62f).toInt()
-        val h = (w * 9f / 16f).roundToInt()
+        // 按视频真实比例定高（竖屏视频也适配），未知时退回 16:9
+        val ratio = if (videoW > 0 && videoH > 0) videoH.toFloat() / videoW else 9f / 16f
+        val h = (w * ratio).roundToInt().coerceIn((w * 0.4f).toInt(), (dm.heightPixels * 0.5f).toInt())
 
         val params = WindowManager.LayoutParams().apply {
             type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -98,7 +128,8 @@ object PiPFloatManager {
             floatView = null
             return false
         }
-        DiagLog.i("PIP", "float shown")
+        view.playEnterAnimation()
+        DiagLog.i("PIP", "float shown ${w}x$h video=${videoW}x$videoH")
         return true
     }
 
@@ -118,57 +149,135 @@ object PiPFloatManager {
     }
 
     /**
-     * 悬浮窗视图：内嵌圆角卡片 + 渲染槽 + 手动手势（拖动/单击控件/双击暂停/双指缩放）。
+     * 悬浮窗视图：大圆角卡片 + 渲染槽 + 控件条（单击呼出）+ 手动手势。
      */
     @SuppressLint("ClickableViewAccessibility")
     class FloatWindowView(context: Context, private val manager: PiPFloatManager) :
         ViewGroup(context) {
 
         private val density = resources.displayMetrics.density
-        private val shadowMargin = (2f * density).toInt() // 阴影边距
+        private fun dp(v: Float): Int = (v * density).toInt()
+        private val cornerRadius = dp(18f).toFloat() // 大圆角
+        private val shadowMargin = dp(3f)
+
+        // 圆角卡片容器：渲染槽和控件都在它里面，整体圆角裁剪
+        private val card = object : FrameLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(Rect(0, 0, view.width, view.height), cornerRadius)
+                }
+            }
+            elevation = dp(4f).toFloat()
+            background = GradientDrawable().apply {
+                this.cornerRadius = this@FloatWindowView.cornerRadius
+                setColor(Color.BLACK)
+            }
+        }
 
         // 渲染槽：renderView reparent 进这里
-        private val renderSlot = FrameLayout3(context)
-
-        private val closeBtn: android.widget.TextView
+        private val renderSlot = FrameLayout(context)
 
         private var renderView: View? = null
+
+        // ===== 控件条（单击呼出，再单击隐藏）=====
+        private val controlsOverlay = FrameLayout(context).apply {
+            visibility = GONE
+            setBackgroundColor(Color.argb(0x66, 0, 0, 0)) // 半透明遮罩让按钮清晰
+        }
+        private val pauseBtn: ImageButton
+        private val controlsBar: LinearLayout
 
         val maxX: Int get() = (resources.displayMetrics.widthPixels - measuredWidth).coerceAtLeast(0)
         val maxY: Int get() = (resources.displayMetrics.heightPixels - measuredHeight).coerceAtLeast(0)
 
         private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private var hideControlsRunnable: Runnable? = null
 
         init {
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            addView(renderSlot, generateDefaultLayoutParams())
-            // 右上角关闭按钮
-            closeBtn = android.widget.TextView(context).apply {
-                text = "×"
-                textSize = 16f
-                setTextColor(android.graphics.Color.WHITE)
-                gravity = Gravity.CENTER
-                setBackgroundColor(android.graphics.Color.argb(0x88, 0x00, 0x00, 0x00))
-                val pad = (4 * density).toInt()
-                setPadding(pad, pad, pad, pad)
-            }
-            addView(closeBtn, android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(card, generateDefaultLayoutParams())
+            card.addView(renderSlot, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
             ))
-            closeBtn.setOnClickListener {
-                manager.listener?.onClose()
+
+            // 控件按钮工厂
+            fun mk(icon: Int, sizeDp: Float, onClick: () -> Unit): ImageButton =
+                ImageButton(context).apply {
+                    setImageResource(icon)
+                    setBackgroundColor(Color.TRANSPARENT)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setColorFilter(Color.WHITE)
+                    val pad = dp(6f)
+                    setPadding(pad, pad, pad, pad)
+                    layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply {
+                        marginEnd = dp(6f)
+                    }
+                    setOnClickListener { onClick() }
+                }
+
+            pauseBtn = mk(R.drawable.player_ic_play, 34f) { manager.listener?.onPauseToggle() }
+            controlsBar = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                addView(mk(R.drawable.player_ic_replay_10, 26f) { manager.listener?.onSeek(-10) })
+                addView(pauseBtn)
+                addView(mk(R.drawable.player_ic_forward_10, 26f) { manager.listener?.onSeek(10) })
+                addView(mk(R.drawable.player_ic_prev, 26f) { manager.listener?.onPrevEpisode() })
+                addView(mk(R.drawable.player_ic_next, 26f) { manager.listener?.onNextEpisode() })
+                addView(mk(R.drawable.ic_player_rotate, 26f) { manager.listener?.onExpand() })
+                addView(mk(R.drawable.player_ic_close, 26f) { manager.listener?.onClose() })
             }
+            controlsOverlay.addView(controlsBar, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            ))
+            // 点遮罩空白处 = 隐藏控件
+            controlsOverlay.setOnClickListener { hideControls() }
+            card.addView(controlsOverlay, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        }
+
+        /** 出现动画：淡入 + 轻微放大，动画期间完成首帧加载，避免突兀。 */
+        fun playEnterAnimation() {
+            alpha = 0f
+            scaleX = 0.85f
+            scaleY = 0.85f
+            animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(280L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .setListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        DiagLog.i("PIP", "float enter animation done")
+                    }
+                })
+                .start()
         }
 
         fun setRenderView(view: View) {
             renderView = view
+            // 画面自适应：悬浮窗内强制 DEFAULT（等比 fit），避免播放页的 crop/match 设置导致放大裁切
+            (view as? com.github.avbox.osc.player.host.PlayerRenderView)?.setScaleType(
+                com.github.avbox.osc.player.host.RenderMeasure.SCALE_DEFAULT
+            )
             renderSlot.addView(
                 view,
-                android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    Gravity.CENTER
                 )
             )
             requestLayout()
@@ -182,6 +291,33 @@ object PiPFloatManager {
             return view
         }
 
+        fun syncPauseIcon(isPaused: Boolean) {
+            pauseBtn.setImageResource(
+                if (isPaused) R.drawable.player_ic_pause else R.drawable.player_ic_play
+            )
+        }
+
+        private fun showControls() {
+            controlsOverlay.visibility = VISIBLE
+            controlsOverlay.alpha = 0f
+            controlsOverlay.animate().alpha(1f).setDuration(150L).start()
+            hideControlsRunnable?.let { mainHandler.removeCallbacks(it) }
+            hideControlsRunnable = Runnable { hideControls() }
+            mainHandler.postDelayed(hideControlsRunnable!!, 4000L)
+            DiagLog.i("PIP", "float controls shown")
+        }
+
+        private fun hideControls() {
+            hideControlsRunnable?.let { mainHandler.removeCallbacks(it) }
+            controlsOverlay.animate()
+                .alpha(0f)
+                .setDuration(150L)
+                .withEndAction { controlsOverlay.visibility = GONE }
+                .start()
+        }
+
+        val controlsVisible: Boolean get() = controlsOverlay.visibility == VISIBLE
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             measureChildren(widthMeasureSpec, heightMeasureSpec)
             setMeasuredDimension(
@@ -193,14 +329,7 @@ object PiPFloatManager {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l
             val h = b - t
-            renderSlot.layout(shadowMargin, shadowMargin, w - shadowMargin, h - shadowMargin)
-            closeBtn.measure(
-                android.view.View.MeasureSpec.UNSPECIFIED,
-                android.view.View.MeasureSpec.UNSPECIFIED
-            )
-            val cbW = closeBtn.measuredWidth
-            val cbH = closeBtn.measuredHeight
-            closeBtn.layout(w - cbW - shadowMargin, shadowMargin, w - shadowMargin, shadowMargin + cbH)
+            card.layout(shadowMargin, shadowMargin, w - shadowMargin, h - shadowMargin)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -208,14 +337,14 @@ object PiPFloatManager {
             return true
         }
 
-        // ============ 手动手势（无 GestureDetector 干扰） ============
+        // ============ 手动手势 ============
 
         private var downRawX = 0f
         private var downRawY = 0f
         private var moved = false
-        private var lastTapMs = 0L
         private var initDist = 0f
         private var initWidth = 0
+        private var initHeight = 0
 
         private fun handleGesture(event: MotionEvent) {
             when (event.actionMasked) {
@@ -223,6 +352,7 @@ object PiPFloatManager {
                     if (event.pointerCount >= 2) {
                         initDist = pointerDistance(event)
                         initWidth = layoutParamsCopy()?.width ?: 0
+                        initHeight = layoutParamsCopy()?.height ?: 0
                     } else {
                         downRawX = event.rawX
                         downRawY = event.rawY
@@ -235,7 +365,9 @@ object PiPFloatManager {
                         if (initDist > 0f && initWidth > 0) {
                             val scale = pointerDistance(event) / initDist
                             val newW = (initWidth * scale).roundToInt().coerceIn(160, 1080)
-                            val newH = (newW * 9f / 16f).roundToInt()
+                            // 保持当前宽高比缩放（不再强制 16:9）
+                            val ratio = if (initHeight > 0) initHeight.toFloat() / initWidth else 9f / 16f
+                            val newH = (newW * ratio).roundToInt()
                             manager.updateSize(newW, newH)
                         }
                     } else {
@@ -253,14 +385,8 @@ object PiPFloatManager {
 
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        val now = event.eventTime
-                        if (now - lastTapMs < 300L) {
-                            manager.listener?.onPauseToggle()
-                            lastTapMs = 0L
-                        } else {
-                            lastTapMs = now
-                            manager.listener?.onExpand()
-                        }
+                        // 单击：呼出/隐藏控件（不再直接扩大）
+                        if (controlsVisible) hideControls() else showControls()
                     }
                     moved = false
                     initDist = 0f
@@ -279,13 +405,13 @@ object PiPFloatManager {
             return sqrt(dx * dx + dy * dy)
         }
     }
-
-    // 简单 FrameLayout 别名（避免直接依赖）
-    private class FrameLayout3(context: Context) : android.widget.FrameLayout(context)
 }
 
 interface OnPiPActionListener {
     fun onPauseToggle()
+    fun onSeek(seconds: Int)
+    fun onPrevEpisode()
+    fun onNextEpisode()
     fun onExpand()
     fun onClose()
 }
