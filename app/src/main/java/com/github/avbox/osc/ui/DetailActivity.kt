@@ -544,6 +544,10 @@ class DetailActivity : BaseActivity(), PageHost {
             c?.uiState()?.pipMode = false
             c?.danmuLoadController?.setOverlayHidden(false)
         }
+        // 关键：标记 fromPip，hostResume 跳过 rebuildRenderViewAfterBackground（否则重连）
+        playContainer?.resumeFromPip = true
+        // 按当前真实全屏状态恢复 previewMode（否则卡在 preview 模式，画面缩到角落/手势失效）
+        playContainer?.setPreviewMode(!isFullBox())
         com.github.avbox.osc.util.DiagLog.i("PIP", "float collapsed")
     }
 
@@ -644,16 +648,21 @@ class DetailActivity : BaseActivity(), PageHost {
     }
 
     override fun onPause() {
-        playContainer?.hostPause()
+        // 自绘悬浮窗在播时不暂停（hostPause 内部 pipMode 判定也会跳过，这里双保险）
+        if (!com.github.avbox.osc.player.PiPFloatManager.isShowing) {
+            playContainer?.hostPause()
+        }
         super.onPause()
     }
 
     override fun onStop() {
-        // 区分两种 onStop：
-        // - home 进 PiP 的过渡期：tryEnterPip 刚发起（pipEnterAtMs 起 2s 内），部分 ROM 会瞬时
-        //   回调 onStop——此时绝不能杀引擎，否则小窗内重新解析=重连
-        // - 叉掉小窗：距进入已超宽限期，且 PiP 模式仍激活——立即停引擎（onDestroy 可能延迟，
-        //   只靠它会漏声音）
+        // 自绘悬浮窗模式：Activity 进后台但小窗在播，绝不能杀引擎。
+        // 系统 PiP 模式：区分过渡期与叉掉（原逻辑）。
+        if (com.github.avbox.osc.player.PiPFloatManager.isShowing) {
+            com.github.avbox.osc.util.DiagLog.i("PIP", "onStop: float showing, keep engine")
+            super.onStop()
+            return
+        }
         val pip = playContainer?.uiState()?.pipMode == true
         val inPipMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
         val justEntered = SystemClock.elapsedRealtime() - pipEnterAtMs < PIP_ENTER_GRACE_MS
