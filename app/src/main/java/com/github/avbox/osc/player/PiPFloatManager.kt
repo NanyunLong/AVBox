@@ -50,106 +50,11 @@ object PiPFloatManager {
 
     val isShowing: Boolean get() = floatView != null
 
-    private var lastDragLogMs = 0L
-
-    /**
-     * 真实屏幕宽高：maximumWindowMetrics 给与方向无关的物理面板尺寸，
-     * defaultDisplay.rotation 给当前真实旋转（窗口系统侧，不受 Activity 配置滞后影响）。
-     * rotation 为 90/270 时宽高互换。这样横屏 home 回竖屏桌面时不会拿到滞后的横屏尺寸。
-     */
-    /** 实时屏幕尺寸缓存：由 DisplayListener 回调更新（窗口系统侧，不受 Activity 配置滞后影响）。 */
-    @Volatile private var liveScreenW = 0
-    @Volatile private var liveScreenH = 0
-    private var displayListenerRegistered = false
-
-    private fun ensureDisplayListener(wm: WindowManager) {
-        if (displayListenerRegistered) return
-        val ctx = appContext ?: return
-        val dmr = ctx.getSystemService(Context.DISPLAY_SERVICE)
-            as? android.hardware.display.DisplayManager ?: return
-        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
-            override fun onDisplayAdded(displayId: Int) {}
-            override fun onDisplayRemoved(displayId: Int) {}
-            override fun onDisplayChanged(displayId: Int) {
-                if (displayId != android.view.Display.DEFAULT_DISPLAY) return
-                refreshLiveSize(wm)
-                // 屏幕旋转后把悬浮窗钳回新边界内（防超缘/上半屏残留）
-                val view = floatView ?: return
-                val params = layoutParams ?: return
-                val nx = params.x.coerceIn(0, view.maxX)
-                val ny = params.y.coerceIn(0, view.maxY)
-                if (nx != params.x || ny != params.y) {
-                    params.x = nx; params.y = ny
-                    runCatching { wm.updateViewLayout(view, params) }
-                }
-                DiagLog.i("PIP", "display changed: live=${liveScreenW}x$liveScreenH clamped=${params.x},${params.y}")
-            }
-        }
-        dmr.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
-        displayListenerRegistered = true
-        refreshLiveSize(wm)
-    }
-
-    private fun refreshLiveSize(wm: WindowManager) {
-        val (w, h) = computeScreenSize(wm)
-        liveScreenW = w; liveScreenH = h
-    }
-
-    private var appContext: Context? = null
-
-    internal fun realScreenSize(wm: WindowManager, dm: android.util.DisplayMetrics): Pair<Int, Int> {
-        // 优先用 DisplayListener 维护的实时值；未初始化时现算
-        if (liveScreenW > 0 && liveScreenH > 0) return liveScreenW to liveScreenH
-        return computeScreenSize(wm)
-    }
-
-    private fun computeScreenSize(wm: WindowManager): Pair<Int, Int> {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = wm.maximumWindowMetrics.bounds
-            val longSide = maxOf(b.width(), b.height())
-            val shortSide = minOf(b.width(), b.height())
-            // Application context 不是 visual context，直接 .display 会抛
-            // UnsupportedOperationException。用 DisplayManager.getDisplay(DEFAULT_DISPLAY)
-            // 拿系统级 Display 对象（不依赖 context 关联），其 rotation 跟系统全局走。
-            val ctx = appContext
-            val dmr = ctx?.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
-            val sysDisplay = dmr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-            val rot = sysDisplay?.rotation ?: run {
-                @Suppress("DEPRECATION")
-                wm.defaultDisplay.rotation
-            }
-            return if (rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270) {
-                longSide to shortSide
-            } else {
-                shortSide to longSide
-            }
-        }
-        val dm = appContext?.resources?.displayMetrics ?: return (0 to 0)
-        return dm.widthPixels to dm.heightPixels
-    }
-
-    private fun fallbackSize(wm: WindowManager, longSide: Int, shortSide: Int): Pair<Int, Int> {
-        @Suppress("DEPRECATION")
-        val rot = wm.defaultDisplay.rotation
-        return if (rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270) {
-            longSide to shortSide
-        } else {
-            shortSide to longSide
-        }
-    }
-
     fun updatePosition(x: Int, y: Int) {
         val params = layoutParams ?: return
         val view = floatView ?: return
         params.x = x.coerceIn(0, view.maxX)
         params.y = y.coerceIn(0, view.maxY)
-        // 拖动诊断（节流 300ms）：目标值/钳制后值/边界/真实屏幕尺寸，定位"只能上半屏拖"
-        val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastDragLogMs > 300) {
-            lastDragLogMs = now
-            val ss = view.screenSizeForLog()
-            DiagLog.i("PIP", "drag want=$x,$y got=${params.x},${params.y} max=${view.maxX},${view.maxY} screen=${ss.x}x${ss.y} measured=${view.measuredWidth}x${view.measuredHeight}")
-        }
         windowManager?.updateViewLayout(view, params)
     }
 
@@ -182,23 +87,17 @@ object PiPFloatManager {
     ): Boolean {
         if (floatView != null) return true
         this.listener = listener
-        appContext = context.applicationContext
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
             ?: return false
         windowManager = wm
-        ensureDisplayListener(wm)
 
         val dm = context.resources.displayMetrics
-        // 真实屏幕尺寸先算（maximumWindowMetrics + rotation，不受 Activity 配置滞后影响）
-        val (screenW, screenH) = realScreenSize(wm, dm)
-        // 窗口尺寸基于真实屏幕短边（横竖屏一致的小窗大小），不随方向变宽变窄。
-        val shortSide = minOf(screenW, screenH)
-        val w = (shortSide * 0.62f).toInt()
+        val w = (dm.widthPixels * 0.62f).toInt()
         // 按视频真实比例定高（竖屏视频也适配），未知时退回 16:9。
-        // 上限用屏幕短边的一半（横竖屏都够放），且保证 ≥ 下限防 coerceIn 空范围崩溃。
+        // 上限保证 ≥ 下限：横屏时 heightPixels 小，直接 coerceIn 会空范围崩溃。
         val ratio = if (videoW > 0 && videoH > 0) videoH.toFloat() / videoW else 9f / 16f
         val minH = (w * 0.4f).toInt()
-        val maxH = maxOf((shortSide * 0.5f).toInt(), minH)
+        val maxH = maxOf((dm.heightPixels * 0.5f).toInt(), minH)
         val h = (w * ratio).roundToInt().coerceIn(minH, maxH)
 
         val params = WindowManager.LayoutParams().apply {
@@ -209,15 +108,13 @@ object PiPFloatManager {
                 WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
             }
             flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
             format = PixelFormat.RGBA_8888
             gravity = Gravity.TOP or Gravity.START
             width = w
             height = h
-            x = ((screenW - w) / 2)
-            y = ((screenH * 0.62f) - h / 2f).roundToInt()
+            x = ((dm.widthPixels - w) / 2)
+            y = ((dm.heightPixels * 0.62f) - h / 2f).roundToInt()
         }
         layoutParams = params
 
@@ -228,14 +125,6 @@ object PiPFloatManager {
         floatView = view
         try {
             wm.addView(view, params)
-            // 初始位置诊断：请求值 vs 系统实际 frame（定位"超右缘/上半屏"是算错还是系统钳制）
-            view.post {
-                val loc = IntArray(2)
-                view.getLocationOnScreen(loc)
-                val sysRot = (appContext?.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager)
-                    ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.rotation ?: -1
-                DiagLog.i("PIP", "float placed req=${params.x},${params.y} actual=${loc[0]},${loc[1]} size=${view.width}x${view.height} screen=${screenW}x$screenH sysRot=$sysRot")
-            }
         } catch (t: Throwable) {
             AppLog.e("PiPFloat", t)
             DiagLog.e("PIP", "float denied: ${t.message}")
@@ -306,21 +195,8 @@ object PiPFloatManager {
         private val pauseBtn: ImageButton
         private val controlsBar: LinearLayout
 
-        // 拖动边界用真实屏幕尺寸（maximumWindowMetrics + rotation 推导），
-        // 不用 resources.displayMetrics / currentWindowMetrics——两者都跟随 Activity 配置，
-        // home 后可能停留在横屏值（2448x1080 但实际竖屏 1080x2448），导致 maxX/maxY 算错
-        // （表现为超出右边缘 + 只能在上半屏拖）。
-        private val realScreenSize: android.graphics.Point
-            get() {
-                val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-                    ?: return android.graphics.Point(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
-                val (w, h) = manager.realScreenSize(wm, resources.displayMetrics)
-                return android.graphics.Point(w, h)
-            }
-        val maxX: Int get() = (realScreenSize.x - measuredWidth).coerceAtLeast(0)
-        val maxY: Int get() = (realScreenSize.y - measuredHeight).coerceAtLeast(0)
-
-        fun screenSizeForLog(): android.graphics.Point = realScreenSize
+        val maxX: Int get() = (resources.displayMetrics.widthPixels - measuredWidth).coerceAtLeast(0)
+        val maxY: Int get() = (resources.displayMetrics.heightPixels - measuredHeight).coerceAtLeast(0)
 
         private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -419,11 +295,10 @@ object PiPFloatManager {
 
         fun setRenderView(view: View) {
             renderView = view
-            // 画面自适应：DEFAULT 等比 fit——窗口高度被钳制时（横屏/竖屏视频）
-            // 窗口比例≠视频比例，MATCH_PARENT 会拉伸变形；DEFAULT 保证不变形。
-            // buffer 仍是视频原生尺寸（每帧兜底重设），fit 只是视图 measure 等比。
+            // 画面自适应：MATCH_PARENT 让视图填满窗口（窗口已按视频比例定尺寸，无变形）。
+            // 通过 kernel 接口改，不动 currentScaleType，挂回时自动恢复宿主配置。
             (view as? com.github.avbox.osc.player.host.PlayerRenderView)?.setScaleType(
-                com.github.avbox.osc.player.host.RenderMeasure.SCALE_DEFAULT
+                com.github.avbox.osc.player.host.RenderMeasure.SCALE_MATCH_PARENT
             )
             renderSlot.addView(
                 view,
