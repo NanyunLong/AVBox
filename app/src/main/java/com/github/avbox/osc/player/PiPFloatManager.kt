@@ -92,7 +92,10 @@ object PiPFloatManager {
         windowManager = wm
 
         val dm = context.resources.displayMetrics
-        val w = (dm.widthPixels * 0.62f).toInt()
+        // 窗口宽基于屏幕短边：横屏时 widthPixels 是长边(2448)，直接用会建出超宽大窗；
+        // 短边(1080)横竖屏一致，小窗大小不随方向变。位置/边界仍用 dm（与旧版一致）。
+        val shortSide = minOf(dm.widthPixels, dm.heightPixels)
+        val w = (shortSide * 0.62f).toInt()
         // 按视频真实比例定高（竖屏视频也适配），未知时退回 16:9。
         // 上限保证 ≥ 下限：横屏时 heightPixels 小，直接 coerceIn 会空范围崩溃。
         val ratio = if (videoW > 0 && videoH > 0) videoH.toFloat() / videoW else 9f / 16f
