@@ -142,6 +142,9 @@ class EngineTextureRenderView(
         val existing = texture
         if (existing != null) {
             setSurfaceTexture(existing)
+            // 复用旧 texture 时也要重设 buffer 尺寸：reparent 后 TextureView 建层
+            // 会把 defaultBufferSize 改成新视图尺寸，不重设就按错误尺寸渲染（裁切）
+            applyOutputBufferSize()
             refreshSurface()
             return
         }
@@ -159,7 +162,11 @@ class EngineTextureRenderView(
         surfaceReadyListener?.run()
     }
 
-    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+        // 视图尺寸变化（reparent/缩放）后重设 buffer 为视频原生尺寸，
+        // 否则 TextureView 按视图尺寸渲染 → 画面裁切
+        applyOutputBufferSize()
+    }
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = false
 
