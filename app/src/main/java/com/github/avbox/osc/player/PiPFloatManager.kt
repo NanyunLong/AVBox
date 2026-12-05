@@ -223,6 +223,7 @@ object PiPFloatManager {
                 }
 
             pauseBtn = mk(R.drawable.player_ic_pause, 40f) { manager.listener?.onPauseToggle() }
+            // 中央行：上集 / 播放暂停 / 下集，整体从正中往下挪一点
             controlsBar = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -230,7 +231,12 @@ object PiPFloatManager {
                 addView(pauseBtn)
                 addView(mk(R.drawable.player_ic_next, 32f) { manager.listener?.onNextEpisode() })
             }
-            // 快退/快进放底部两角（参考图布局）
+            controlsOverlay.addView(controlsBar, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            ).apply { topMargin = dp(24f) })
+            // 快退/快进：左下 / 右下角
             val rewindBtn = mk(R.drawable.player_ic_replay_10, 26f) { manager.listener?.onSeek(-10) }
             val forwardBtn = mk(R.drawable.player_ic_forward_10, 26f) { manager.listener?.onSeek(10) }
             controlsOverlay.addView(rewindBtn, FrameLayout.LayoutParams(
@@ -243,23 +249,20 @@ object PiPFloatManager {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.END
             ).apply { rightMargin = dp(8f); bottomMargin = dp(6f) })
-            // 返回播放页/关闭放顶部右侧（参考图布局）
-            val topBar = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(mk(R.drawable.ic_play_scale, 26f) { manager.listener?.onExpand() })
-                addView(mk(R.drawable.player_ic_close, 26f) { manager.listener?.onClose() })
-            }
-            controlsOverlay.addView(topBar, FrameLayout.LayoutParams(
+            // 放大（返回播放页）：正中间（中央行上方）
+            val expandBtn = mk(R.drawable.ic_play_scale, 28f) { manager.listener?.onExpand() }
+            controlsOverlay.addView(expandBtn, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL or Gravity.TOP
+            ).apply { topMargin = dp(10f) })
+            // 退出（关闭）：右上角
+            val closeBtn = mk(R.drawable.player_ic_close, 26f) { manager.listener?.onClose() }
+            controlsOverlay.addView(closeBtn, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.END
             ).apply { topMargin = dp(4f); rightMargin = dp(6f) })
-            controlsOverlay.addView(controlsBar, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            ))
             // 点遮罩空白处 = 隐藏控件
             controlsOverlay.setOnClickListener { hideControls() }
             card.addView(controlsOverlay, FrameLayout.LayoutParams(
