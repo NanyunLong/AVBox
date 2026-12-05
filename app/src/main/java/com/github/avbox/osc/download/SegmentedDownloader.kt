@@ -283,17 +283,43 @@ class SegmentedDownloader(
                     msg.contains("connect", ignoreCase = true) || msg.contains("unexpected", ignoreCase = true) ||
                     msg.contains("unable to resolve", ignoreCase = true) || msg.contains("failed to connect", ignoreCase = true)
             )
-            if (retryable && threadCount > 2) {
-                com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry lower concurrency ${task.episodeName} threads=2")
+            // 两类可重试失败要分开处理：
+            // ① stream was reset / RST_STREAM = HTTP/2 服务器掐流（CDN 限并发）→ 降线程重试有效
+            // ② Connection reset / connect failed / timeout = 断网或网络闪断 →
+            //    降线程是错的（实测断网 10s 重连后一直 2 线程慢速下载）：
+            //    等待网络恢复后用【原线程数】继续，并清 DNS 缓存（重连后 IP 可能已变）
+            val isCdnThrottle = msg.contains("stream was reset", ignoreCase = true) ||
+                msg.contains("RST_STREAM", ignoreCase = true)
+            if (retryable && isCdnThrottle && threadCount > 2) {
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry lower concurrency ${task.episodeName} threads=2 (cdn throttle)")
                 stop.set(false); cancel.set(false)
                 downloadWithThreads(key, task, stop, cancel, 2)
                 return
             }
-            if (retryable && threadCount <= 2) {
-                com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry single ${task.episodeName} threads=1")
+            if (retryable && isCdnThrottle && threadCount <= 2) {
+                com.github.avbox.osc.util.DiagLog.i("CACHE", "fm retry single ${task.episodeName} threads=1 (cdn throttle)")
                 stop.set(false); cancel.set(false)
                 downloadWithThreads(key, task, stop, cancel, 1)
                 return
+            }
+            if (retryable && !isCdnThrottle) {
+                // 断网/闪断：3s×最多 4 次等网络恢复，原线程数继续（用户确认断网重连自动续下是对的）
+                com.github.avbox.osc.util.DiagLog.i(
+                    "CACHE",
+                    "fm network-flap retry ${task.episodeName} threads=$threadCount msg=${msg.take(50)}",
+                )
+                var st = TaskState.FAILED
+                var attempt = 0
+                while (attempt < 4 && !stop.get() && !cancel.get()) {
+                    kotlinx.coroutines.delay(3000)
+                    if (stop.get() || cancel.get()) break
+                    runCatching { com.github.avbox.osc.net.CachingDns.clear() }  // 重连后 DNS 可能已变
+                    stop.set(false); cancel.set(false)
+                    st = downloadWithThreads(key, task, stop, cancel, threadCount)
+                    if (st != TaskState.FAILED) return st
+                    attempt++
+                }
+                return st
             }
             if (cancel.get()) {
                 mutate(key) { it.copy(state = TaskState.CANCELED, speedBps = 0) }
