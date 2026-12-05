@@ -84,6 +84,7 @@ object PiPFloatManager {
         videoW: Int,
         videoH: Int,
         listener: OnPiPActionListener,
+        onFailed: ((View) -> Unit)? = null,
     ): Boolean {
         if (floatView != null) return true
         this.listener = listener
@@ -91,28 +92,78 @@ object PiPFloatManager {
             ?: return false
         windowManager = wm
 
-        val dm = context.resources.displayMetrics
-        // 窗口宽基于屏幕短边：横屏时 widthPixels 是长边(2448)，直接用会建出超宽大窗；
-        // 短边(1080)横竖屏一致，小窗大小不随方向变。
-        val shortSide = minOf(dm.widthPixels, dm.heightPixels)
+        // 先把渲染视图摘出挂进悬浮窗视图（surface 不销毁，画面继续），
+        // 但暂不 addView——等屏幕旋转稳定后再按真实尺寸建窗（见 showWhenStable）。
+        val view = FloatWindowView(context, this)
+        (hostView.parent as? ViewGroup)?.removeView(hostView)
+        view.setRenderView(hostView)
+        floatView = view
+        pendingHostView = hostView
+        showWhenStable(context, wm, view, videoW, videoH, onFailed)
+        return true
+    }
+
+    private var pendingHostView: View? = null
+    private var stableCheckRunnable: Runnable? = null
+
+    /**
+     * 等屏幕方向稳定再建窗：横屏 home 时桌面要转回竖屏，onUserLeaveHint 时刻
+     * displayMetrics 还是横屏旧值。轮询比较相邻两次读数，连续一致即认为旋转完成，
+     * 按当时真实尺寸建窗 + 播放入场动画（动画期间完成首帧加载）。
+     * 竖屏 home 不旋转，首次检查即稳定，几乎无延迟。
+     */
+    private fun showWhenStable(
+        context: Context,
+        wm: WindowManager,
+        view: FloatWindowView,
+        videoW: Int,
+        videoH: Int,
+        onFailed: ((View) -> Unit)?,
+    ) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var lastW = -1
+        var lastH = -1
+        var stableCount = 0
+        var tries = 0
+        val check = object : Runnable {
+            override fun run() {
+                // 用户已关闭/宿主已收回：放弃建窗
+                if (floatView !== view) return
+                tries++
+                val dm = context.resources.displayMetrics
+                val w = dm.widthPixels
+                val h = dm.heightPixels
+                if (w == lastW && h == lastH) stableCount++ else stableCount = 0
+                lastW = w; lastH = h
+                // 连续 2 次一致（约 160ms 无变化）或超过 1.2s 兜底 → 建窗
+                if (stableCount >= 2 || tries >= 15) {
+                    buildWindow(context, wm, view, videoW, videoH, w, h, onFailed)
+                } else {
+                    handler.postDelayed(this, 80L)
+                }
+            }
+        }
+        handler.postDelayed(check, 80L)
+    }
+
+    private fun buildWindow(
+        context: Context,
+        wm: WindowManager,
+        view: FloatWindowView,
+        videoW: Int,
+        videoH: Int,
+        screenW: Int,
+        screenH: Int,
+        onFailed: ((View) -> Unit)?,
+    ) {
+        if (floatView !== view) return
+        // 窗口宽基于屏幕短边（横竖屏小窗一样大），高按视频真实比例。
+        val shortSide = minOf(screenW, screenH)
         val w = (shortSide * 0.62f).toInt()
-        // 按视频真实比例定高（竖屏视频也适配），未知时退回 16:9。
-        // 上限保证 ≥ 下限：横屏时 heightPixels 小，直接 coerceIn 会空范围崩溃。
         val ratio = if (videoW > 0 && videoH > 0) videoH.toFloat() / videoW else 9f / 16f
         val minH = (w * 0.4f).toInt()
-        val maxH = maxOf((dm.heightPixels * 0.5f).toInt(), minH)
+        val maxH = maxOf((screenH * 0.5f).toInt(), minH)
         val h = (w * ratio).roundToInt().coerceIn(minH, maxH)
-
-        // 初始位置用 Activity display 的实时尺寸（home 后 resources.displayMetrics
-        // 可能冻结在横屏值，x/y 按错误方向算会超右缘/偏上半屏）。context 是 Activity
-        // （visual context），.display 安全；拿不到时回退 dm。
-        val posDm = android.util.DisplayMetrics()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            @Suppress("DEPRECATION")
-            context.display?.getRealMetrics(posDm)
-        }
-        val posW = if (posDm.widthPixels > 0) posDm.widthPixels else dm.widthPixels
-        val posH = if (posDm.heightPixels > 0) posDm.heightPixels else dm.heightPixels
 
         val params = WindowManager.LayoutParams().apply {
             type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -129,28 +180,28 @@ object PiPFloatManager {
             gravity = Gravity.TOP or Gravity.START
             width = w
             height = h
-            x = ((posW - w) / 2)
-            y = ((posH * 0.62f) - h / 2f).roundToInt()
+            x = ((screenW - w) / 2)
+            y = ((screenH * 0.62f) - h / 2f).roundToInt()
         }
         layoutParams = params
-        DiagLog.i("PIP", "float size ${w}x$h dm=${dm.widthPixels}x${dm.heightPixels} pos=${posW}x$posH video=${videoW}x$videoH")
-
-        val view = FloatWindowView(context, this)
-        // reparent：从 playerFrame 摘下，挂进悬浮窗渲染槽
-        (hostView.parent as? ViewGroup)?.removeView(hostView)
-        view.setRenderView(hostView)
-        floatView = view
         try {
             wm.addView(view, params)
         } catch (t: Throwable) {
             AppLog.e("PiPFloat", t)
             DiagLog.e("PIP", "float denied: ${t.message}")
+            // 建窗失败：把渲染视图还回宿主（否则画面丢失）
+            val hv = pendingHostView
             floatView = null
-            return false
+            pendingHostView = null
+            if (hv != null) {
+                view.detachRenderView()
+                onFailed?.invoke(hv)
+            }
+            return
         }
+        pendingHostView = null
         view.playEnterAnimation()
-        DiagLog.i("PIP", "float shown ${w}x$h video=${videoW}x$videoH")
-        return true
+        DiagLog.i("PIP", "float shown ${w}x$h screen=${screenW}x$screenH video=${videoW}x$videoH")
     }
 
     /** 关闭悬浮窗，[onDetached] 在渲染视图被摘出后回调（宿主负责挂回 playerFrame）。 */
@@ -166,6 +217,17 @@ object PiPFloatManager {
         layoutParams = null
         DiagLog.i("PIP", "float hidden")
         host?.let(onDetached)
+    }
+
+    /**
+     * 带过渡动画的收起：小窗放大淡出 → 动画结束摘出渲染视图回调宿主挂回。
+     * 用于"扩大回播放页"，画面连续无生硬跳变。
+     */
+    fun hideWithExpandAnimation(onDetached: (View) -> Unit) {
+        val view = floatView ?: return
+        view.playExpandAnimation {
+            hide(onDetached)
+        }
     }
 
     /**
@@ -311,18 +373,42 @@ object PiPFloatManager {
 
         /** 出现动画：淡入 + 轻微放大，动画期间完成首帧加载，避免突兀。 */
         fun playEnterAnimation() {
+            // 入场动画放慢：home 后屏幕旋转/首帧加载在动画期间完成，
+            // 用户看到小窗时画面已就绪，无割裂。
             alpha = 0f
-            scaleX = 0.85f
-            scaleY = 0.85f
+            scaleX = 0.8f
+            scaleY = 0.8f
             animate()
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(280L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .setDuration(420L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
                 .setListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
                         DiagLog.i("PIP", "float enter animation done")
+                    }
+                })
+                .start()
+        }
+
+        /**
+         * 扩大回播放页的过渡动画：小窗放大+淡出到屏幕中央，
+         * 动画结束回调宿主挂回渲染视图（画面连续，无生硬跳变）。
+         */
+        fun playExpandAnimation(onEnd: () -> Unit) {
+            val dm = resources.displayMetrics
+            // 目标：放大到接近全屏宽（保持比例），居中
+            val targetScale = (dm.widthPixels * 0.96f) / width.coerceAtLeast(1)
+            animate()
+                .scaleX(targetScale)
+                .scaleY(targetScale)
+                .alpha(0f)
+                .setDuration(300L)
+                .setInterpolator(android.view.animation.AccelerateInterpolator(1.2f))
+                .setListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        onEnd()
                     }
                 })
                 .start()

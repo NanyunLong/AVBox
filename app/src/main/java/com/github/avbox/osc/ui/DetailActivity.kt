@@ -528,7 +528,11 @@ class DetailActivity : BaseActivity(), PageHost {
             return false
         }
         val vs = kernel.videoSize
-        val ok = com.github.avbox.osc.player.PiPFloatManager.show(this, renderView, vs[0], vs[1], floatListener)
+        val ok = com.github.avbox.osc.player.PiPFloatManager.show(this, renderView, vs[0], vs[1], floatListener) { hv ->
+            // 延迟建窗失败（无权限等）：还回渲染视图，恢复 pipMode
+            runCatching { kernel.pipAttachRenderView(hv) }
+            runCatching { playContainer?.uiState()?.pipMode = false }
+        }
         if (!ok) {
             kernel.pipAttachRenderView(renderView)
             com.github.avbox.osc.util.DiagLog.i("PIP", "float show failed")
@@ -542,8 +546,8 @@ class DetailActivity : BaseActivity(), PageHost {
     private fun collapsePipFloat() {
         if (!com.github.avbox.osc.player.PiPFloatManager.isShowing) return
         val kernel = playContainer?.kernelView
-        // 挂回 playerFrame（pipAttachRenderView 内部自动恢复宿主缩放模式）
-        com.github.avbox.osc.player.PiPFloatManager.hide { view ->
+        // 带过渡动画收起：小窗放大淡出 → 挂回 playerFrame（画面连续无割裂）
+        com.github.avbox.osc.player.PiPFloatManager.hideWithExpandAnimation { view ->
             runCatching { kernel?.pipAttachRenderView(view) }
         }
         runCatching {
@@ -590,6 +594,7 @@ class DetailActivity : BaseActivity(), PageHost {
 
         override fun onExpand() {
             // 控件条"返回播放页"：收起小窗并回到播放页（保持全屏状态，不触发退出全屏）
+            // 方向跟随传感器（applyFullscreen 已设 FULL_SENSOR），不额外锁定
             collapsePipFloat()
             val intent = Intent(this@DetailActivity, DetailActivity::class.java)
             intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
