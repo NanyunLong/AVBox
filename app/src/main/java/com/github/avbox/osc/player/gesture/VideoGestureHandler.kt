@@ -156,7 +156,10 @@ class VideoGestureHandler(
         // 导致竖屏亮度/音量全部失效（横屏全屏 previewMode=false 正常）。
         // 现在竖屏内嵌与全屏、横屏一视同仁，视频区上下滑即可调亮度/音量。
         if (s.verticalSlidingDisabled) return Mode.NONE
-        return if (lastX >= s.screenWidth / 2f) Mode.VOLUME else Mode.BRIGHTNESS
+        // 左右分界用手势层自身宽度（session.width），不用 Context displayMetrics——
+        // 后者在横→竖切换后停留在横屏值（2448），竖屏阈值 1224 > 层宽 1080，
+        // lastX 恒小于阈值 → 左右滑全部被判成亮度（实测复现）。层宽随手势区域实时正确。
+        return if (lastX >= s.width / 2f) Mode.VOLUME else Mode.BRIGHTNESS
     }
 
     fun maybeLongPress(): Boolean {
