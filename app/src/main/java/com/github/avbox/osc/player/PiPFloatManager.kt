@@ -222,20 +222,20 @@ object PiPFloatManager {
                     setOnClickListener { onClick() }
                 }
 
-            pauseBtn = mk(R.drawable.player_ic_pause, 40f) { manager.listener?.onPauseToggle() }
-            // 中央行：上集 / 播放暂停 / 下集，整体从正中往下挪一点
+            pauseBtn = mk(R.drawable.player_ic_pause, 44f) { manager.listener?.onPauseToggle() }
+            // 中央行：上集 / 播放暂停 / 下集，与快退快进同一水平（底部偏上）
             controlsBar = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                addView(mk(R.drawable.player_ic_prev, 32f) { manager.listener?.onPrevEpisode() })
+                addView(mk(R.drawable.player_ic_prev, 36f) { manager.listener?.onPrevEpisode() })
                 addView(pauseBtn)
-                addView(mk(R.drawable.player_ic_next, 32f) { manager.listener?.onNextEpisode() })
+                addView(mk(R.drawable.player_ic_next, 36f) { manager.listener?.onNextEpisode() })
             }
             controlsOverlay.addView(controlsBar, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            ).apply { topMargin = dp(24f) })
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply { bottomMargin = dp(2f) })
             // 快退/快进：左下 / 右下角
             val rewindBtn = mk(R.drawable.player_ic_replay_10, 26f) { manager.listener?.onSeek(-10) }
             val forwardBtn = mk(R.drawable.player_ic_forward_10, 26f) { manager.listener?.onSeek(10) }
@@ -249,13 +249,13 @@ object PiPFloatManager {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.END
             ).apply { rightMargin = dp(8f); bottomMargin = dp(6f) })
-            // 放大（返回播放页）：正中间（中央行上方）
-            val expandBtn = mk(R.drawable.ic_play_scale, 28f) { manager.listener?.onExpand() }
+            // 放大（返回播放页）：画面正中心
+            val expandBtn = mk(R.drawable.ic_play_scale, 30f) { manager.listener?.onExpand() }
             controlsOverlay.addView(expandBtn, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER_HORIZONTAL or Gravity.TOP
-            ).apply { topMargin = dp(10f) })
+                Gravity.CENTER
+            ))
             // 退出（关闭）：右上角
             val closeBtn = mk(R.drawable.player_ic_close, 26f) { manager.listener?.onClose() }
             controlsOverlay.addView(closeBtn, FrameLayout.LayoutParams(
@@ -292,9 +292,8 @@ object PiPFloatManager {
 
         fun setRenderView(view: View) {
             renderView = view
-            // 画面自适应：悬浮窗内强制 MATCH_PARENT——buffer 是视频原始尺寸，
-            // TextureView 把 buffer 拉伸到视图尺寸；窗口已按视频比例定尺寸，故无变形无裁切。
-            // （DEFAULT fit 会按视图尺寸算 buffer 导致内容被裁切显示）
+            // 画面自适应：MATCH_PARENT 让视图填满窗口（窗口已按视频比例定尺寸，无变形）。
+            // 通过 kernel 接口改，不动 currentScaleType，挂回时自动恢复宿主配置。
             (view as? com.github.avbox.osc.player.host.PlayerRenderView)?.setScaleType(
                 com.github.avbox.osc.player.host.RenderMeasure.SCALE_MATCH_PARENT
             )
@@ -366,9 +365,8 @@ object PiPFloatManager {
         }
 
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-            // 双指一律拦截到 ViewGroup 处理缩放；单指在控件可见时交给按钮
-            if (ev.pointerCount >= 2) return true
-            return controlsVisible
+            // 只拦截双指（缩放）；单指永远交给子视图（按钮/遮罩），否则控件全失效
+            return ev.pointerCount >= 2
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {

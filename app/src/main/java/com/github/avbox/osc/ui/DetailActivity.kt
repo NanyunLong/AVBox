@@ -542,13 +542,9 @@ class DetailActivity : BaseActivity(), PageHost {
     private fun collapsePipFloat() {
         if (!com.github.avbox.osc.player.PiPFloatManager.isShowing) return
         val kernel = playContainer?.kernelView
-        // 挂回前恢复宿主的缩放模式（悬浮窗内强制了 MATCH_PARENT）
-        val hostScale = com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_SCALE, 0)
+        // 挂回 playerFrame（pipAttachRenderView 内部自动恢复宿主缩放模式）
         com.github.avbox.osc.player.PiPFloatManager.hide { view ->
-            runCatching {
-                (view as? com.github.avbox.osc.player.host.PlayerRenderView)?.setScaleType(hostScale)
-                kernel?.pipAttachRenderView(view)
-            }
+            runCatching { kernel?.pipAttachRenderView(view) }
         }
         runCatching {
             val c = playContainer

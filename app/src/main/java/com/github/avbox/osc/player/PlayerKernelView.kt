@@ -160,6 +160,8 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER),
             )
         }
+        // 挂回后按宿主配置恢复缩放模式（悬浮窗期间可能被改成 MATCH_PARENT）
+        activeRenderView?.setScaleType(currentScaleType)
     }
 
     override fun factoryRenderType(): Int =
