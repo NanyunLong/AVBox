@@ -475,6 +475,7 @@ class DetailActivity : BaseActivity(), PageHost {
 
     private fun tryEnterPip() {
         pipEnterAtMs = SystemClock.elapsedRealtime()
+        com.github.avbox.osc.util.DiagLog.i("PIP", "tryEnterPip: setting=${com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false)} state=${playContainer?.viewBridge()?.playState()} overlay=${android.provider.Settings.canDrawOverlays(this)}")
         if (!com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false)) return
         val container = playContainer ?: return
         // 只是暂停在详情页时不必进画中画
@@ -510,13 +511,21 @@ class DetailActivity : BaseActivity(), PageHost {
     private fun enterPipFloat(): Boolean {
         if (com.github.avbox.osc.player.PiPFloatManager.isShowing) return true
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        if (!android.provider.Settings.canDrawOverlays(this)) return false
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            com.github.avbox.osc.util.DiagLog.i("PIP", "float skip: no overlay permission")
+            return false
+        }
         val container = playContainer ?: return false
         val kernel = container.kernelView ?: return false
-        val renderView = kernel.pipDetachRenderView() ?: return false
+        val renderView = kernel.pipDetachRenderView()
+        if (renderView == null) {
+            com.github.avbox.osc.util.DiagLog.i("PIP", "float skip: renderView null")
+            return false
+        }
         val ok = com.github.avbox.osc.player.PiPFloatManager.show(this, renderView, floatListener)
         if (!ok) {
             kernel.pipAttachRenderView(renderView)
+            com.github.avbox.osc.util.DiagLog.i("PIP", "float show failed")
             return false
         }
         com.github.avbox.osc.util.DiagLog.i("PIP", "float enter (reparent)")
