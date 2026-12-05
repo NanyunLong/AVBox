@@ -122,9 +122,10 @@ object PiPFloatManager {
         windowManager = wm
 
         val dm = context.resources.displayMetrics
-        // 窗口尺寸基于屏幕短边（横竖屏一致的小窗大小），不随方向变宽变窄。
-        // 横屏时 widthPixels 是长边，直接用会超宽；用短边算则横竖屏小窗一样大。
-        val shortSide = minOf(dm.widthPixels, dm.heightPixels)
+        // 真实屏幕尺寸先算（maximumWindowMetrics + rotation，不受 Activity 配置滞后影响）
+        val (screenW, screenH) = realScreenSize(wm, dm)
+        // 窗口尺寸基于真实屏幕短边（横竖屏一致的小窗大小），不随方向变宽变窄。
+        val shortSide = minOf(screenW, screenH)
         val w = (shortSide * 0.62f).toInt()
         // 按视频真实比例定高（竖屏视频也适配），未知时退回 16:9。
         // 上限用屏幕短边的一半（横竖屏都够放），且保证 ≥ 下限防 coerceIn 空范围崩溃。
@@ -133,11 +134,6 @@ object PiPFloatManager {
         val maxH = maxOf((shortSide * 0.5f).toInt(), minH)
         val h = (w * ratio).roundToInt().coerceIn(minH, maxH)
 
-        // 真实屏幕尺寸：home 后 Activity 的 displayMetrics / currentWindowMetrics 都可能
-        // 停留在横屏配置（2448x1080），而实际桌面已是竖屏（1080x2448）→ 初始 x/y 和拖动
-        // maxX/maxY 全按错误方向算（表现为超出右边缘 + 只能上半屏拖）。
-        // 用 maximumWindowMetrics（物理面板最大尺寸，与方向无关）+ 当前 rotation 推导真实宽高。
-        val (screenW, screenH) = realScreenSize(wm, dm)
         val params = WindowManager.LayoutParams().apply {
             type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -165,6 +161,12 @@ object PiPFloatManager {
         floatView = view
         try {
             wm.addView(view, params)
+            // 初始位置诊断：请求值 vs 系统实际 frame（定位"超右缘/上半屏"是算错还是系统钳制）
+            view.post {
+                val loc = IntArray(2)
+                view.getLocationOnScreen(loc)
+                DiagLog.i("PIP", "float placed req=${params.x},${params.y} actual=${loc[0]},${loc[1]} size=${view.width}x${view.height} screen=${screenW}x$screenH rot=${wm.defaultDisplay.rotation}")
+            }
         } catch (t: Throwable) {
             AppLog.e("PiPFloat", t)
             DiagLog.e("PIP", "float denied: ${t.message}")
