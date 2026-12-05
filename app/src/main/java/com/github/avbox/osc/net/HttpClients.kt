@@ -54,6 +54,7 @@ object HttpClients {
             + "]")
 
     @JvmField
+    @Volatile
     var ItvClient: OkHttpClient? = null
 
     private var proxySelector: OkProxySelector? = null
@@ -309,11 +310,9 @@ object HttpClients {
                 val builder = OkHttpClient.Builder()
                 builder.proxySelector(proxySelector())
                 builder.proxyAuthenticator(proxyAuthenticator())
-                try {
-                    setOkHttpSsl(builder)
-                } catch (th: Throwable) {
-                    AppLog.e("HttpClients", th)
-                }
+                // DoH 用系统默认证书链：DoH 是为防 DNS 劫持，跑在 trust-all client 上形同虚设。
+                // 其他 client（视频/下载/爬虫）保留 trust-all（源站证书不正规是常态）。
+                // 不调用 setOkHttpSsl（trustAll），DoH 保持系统信任链
                 Probe.step("httpDohCache") {
                     builder.cache(Cache(File(requireNotNull(AppContextHolder.context()) { "app context not initialized" }.cacheDir.absolutePath, "dohcache"), 100L * 1024 * 1024))
                 }
@@ -364,8 +363,8 @@ object HttpClients {
                     val res = dns.lookup(hostname)
                     if (res.isEmpty()) throw java.net.UnknownHostException(hostname)
                     res
-                } catch (e: Throwable) {
-                    // DoH 失败/超时：回退系统 DNS 兜底
+                } catch (e: java.net.UnknownHostException) {
+                    // DoH 失败：回退系统 DNS（瞬时抖动兜底）
                     Dns.SYSTEM.lookup(hostname)
                 }
             }
@@ -486,7 +485,9 @@ object HttpClients {
         val builder = OkHttpClient.Builder()
 
         Probe.step("httpClients") {
-            builder.dns(CustomDns())
+            // defaultClient/downloadClient 共用 CachingDns：下载每条连接的解析结果缓存 10 分钟，
+            // 否则 16 并发分片每条都重新走一次 DoH+系统 DNS 竞速（几十ms×每条）
+            builder.dns(CachingDns(CustomDns()))
             builder.proxySelector(proxySelector())
             builder.proxyAuthenticator(proxyAuthenticator())
             builder.readTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)

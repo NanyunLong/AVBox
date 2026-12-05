@@ -359,9 +359,10 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSliderRow(
                         title = stringResource(R.string.settings_buffer_time),
+                        subtitle = "预加载缓冲倍率，越大越不易卡顿但起播稍慢",
                         leadingIconRes = R.drawable.ic_pref_buffer_time,
                         value = sliderBuffer.toFloat(),
-                        valueText = "${sliderBuffer}x",
+                        valueText = "${sliderBuffer}倍",
                         valueRange = 1f..10f,
                         steps = 8,
                         onValueChange = { sliderBuffer = (it - 1).roundToInt() + 1 },
