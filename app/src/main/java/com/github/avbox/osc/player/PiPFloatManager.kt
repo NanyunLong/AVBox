@@ -92,13 +92,15 @@ object PiPFloatManager {
         windowManager = wm
 
         val dm = context.resources.displayMetrics
-        val w = (dm.widthPixels * 0.62f).toInt()
+        // 窗口尺寸基于屏幕短边（横竖屏一致的小窗大小），不随方向变宽变窄。
+        // 横屏时 widthPixels 是长边，直接用会超宽；用短边算则横竖屏小窗一样大。
+        val shortSide = minOf(dm.widthPixels, dm.heightPixels)
+        val w = (shortSide * 0.62f).toInt()
         // 按视频真实比例定高（竖屏视频也适配），未知时退回 16:9。
-        // 横屏时 heightPixels 小（如 1080），上限可能低于下限 → coerceIn 空范围崩溃，
-        // 先保证上限 ≥ 下限再钳制。
+        // 上限用屏幕短边的一半（横竖屏都够放），且保证 ≥ 下限防 coerceIn 空范围崩溃。
         val ratio = if (videoW > 0 && videoH > 0) videoH.toFloat() / videoW else 9f / 16f
         val minH = (w * 0.4f).toInt()
-        val maxH = maxOf((dm.heightPixels * 0.5f).toInt(), minH)
+        val maxH = maxOf((shortSide * 0.5f).toInt(), minH)
         val h = (w * ratio).roundToInt().coerceIn(minH, maxH)
 
         val params = WindowManager.LayoutParams().apply {
@@ -196,8 +198,15 @@ object PiPFloatManager {
         private val pauseBtn: ImageButton
         private val controlsBar: LinearLayout
 
-        val maxX: Int get() = (resources.displayMetrics.widthPixels - measuredWidth).coerceAtLeast(0)
-        val maxY: Int get() = (resources.displayMetrics.heightPixels - measuredHeight).coerceAtLeast(0)
+        // 拖动边界用窗口实际所在屏幕的实时尺寸（横竖屏切换后 displayMetrics 可能滞后）
+        val maxX: Int get() {
+            val dm = resources.displayMetrics
+            return (dm.widthPixels - measuredWidth).coerceAtLeast(0)
+        }
+        val maxY: Int get() {
+            val dm = resources.displayMetrics
+            return (dm.heightPixels - measuredHeight).coerceAtLeast(0)
+        }
 
         private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -296,10 +305,11 @@ object PiPFloatManager {
 
         fun setRenderView(view: View) {
             renderView = view
-            // 画面自适应：MATCH_PARENT 让视图填满窗口（窗口已按视频比例定尺寸，无变形）。
-            // 通过 kernel 接口改，不动 currentScaleType，挂回时自动恢复宿主配置。
+            // 画面自适应：DEFAULT 等比 fit——窗口高度被钳制时（横屏/竖屏视频）
+            // 窗口比例≠视频比例，MATCH_PARENT 会拉伸变形；DEFAULT 保证不变形。
+            // buffer 仍是视频原生尺寸（每帧兜底重设），fit 只是视图 measure 等比。
             (view as? com.github.avbox.osc.player.host.PlayerRenderView)?.setScaleType(
-                com.github.avbox.osc.player.host.RenderMeasure.SCALE_MATCH_PARENT
+                com.github.avbox.osc.player.host.RenderMeasure.SCALE_DEFAULT
             )
             renderSlot.addView(
                 view,
