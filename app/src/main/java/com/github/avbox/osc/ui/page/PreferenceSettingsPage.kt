@@ -111,14 +111,15 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
         mutableStateOf(com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PIP_ON_LEAVE, false))
     }
     // 悬浮窗权限实时状态（回到页面/授权返回后刷新）
+    val pipContext = LocalContext.current
     var overlayGranted by remember {
-        mutableStateOf(android.provider.Settings.canDrawOverlays(context))
+        mutableStateOf(android.provider.Settings.canDrawOverlays(pipContext))
     }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                overlayGranted = android.provider.Settings.canDrawOverlays(context)
+                overlayGranted = android.provider.Settings.canDrawOverlays(pipContext)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -315,11 +316,13 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                     if (pipOnLeave && !overlayGranted) {
                         val annotated = androidx.compose.ui.text.buildAnnotatedString {
                             append("前往")
-                            androidx.compose.ui.text.withStyle(
+                            pushStyle(
                                 androidx.compose.ui.text.SpanStyle(
                                     textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
                                 )
-                            ) { append("授权") }
+                            )
+                            append("授权")
+                            pop()
                         }
                         Text(
                             text = annotated,
@@ -329,11 +332,11 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                                 .padding(start = 16.dp, bottom = 8.dp)
                                 .clickable {
                                     runCatching {
-                                        context.startActivity(
+                                        pipContext.startActivity(
                                             android.content.Intent(
                                                 android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                android.net.Uri.parse("package:" + context.packageName)
-                                            )
+                                                android.net.Uri.parse("package:" + pipContext.packageName)
+                                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                                         )
                                     }
                                 },
