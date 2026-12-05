@@ -57,20 +57,79 @@ object PiPFloatManager {
      * defaultDisplay.rotation 给当前真实旋转（窗口系统侧，不受 Activity 配置滞后影响）。
      * rotation 为 90/270 时宽高互换。这样横屏 home 回竖屏桌面时不会拿到滞后的横屏尺寸。
      */
+    /** 实时屏幕尺寸缓存：由 DisplayListener 回调更新（窗口系统侧，不受 Activity 配置滞后影响）。 */
+    @Volatile private var liveScreenW = 0
+    @Volatile private var liveScreenH = 0
+    private var displayListenerRegistered = false
+
+    private fun ensureDisplayListener(wm: WindowManager) {
+        if (displayListenerRegistered) return
+        val ctx = appContext ?: return
+        val dmr = ctx.getSystemService(Context.DISPLAY_SERVICE)
+            as? android.hardware.display.DisplayManager ?: return
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != android.view.Display.DEFAULT_DISPLAY) return
+                refreshLiveSize(wm)
+                // 屏幕旋转后把悬浮窗钳回新边界内（防超缘/上半屏残留）
+                val view = floatView ?: return
+                val params = layoutParams ?: return
+                val nx = params.x.coerceIn(0, view.maxX)
+                val ny = params.y.coerceIn(0, view.maxY)
+                if (nx != params.x || ny != params.y) {
+                    params.x = nx; params.y = ny
+                    runCatching { wm.updateViewLayout(view, params) }
+                }
+                DiagLog.i("PIP", "display changed: live=${liveScreenW}x$liveScreenH clamped=${params.x},${params.y}")
+            }
+        }
+        dmr.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        displayListenerRegistered = true
+        refreshLiveSize(wm)
+    }
+
+    private fun refreshLiveSize(wm: WindowManager) {
+        val (w, h) = computeScreenSize(wm)
+        liveScreenW = w; liveScreenH = h
+    }
+
+    private var appContext: Context? = null
+
     internal fun realScreenSize(wm: WindowManager, dm: android.util.DisplayMetrics): Pair<Int, Int> {
+        // 优先用 DisplayListener 维护的实时值；未初始化时现算
+        if (liveScreenW > 0 && liveScreenH > 0) return liveScreenW to liveScreenH
+        return computeScreenSize(wm)
+    }
+
+    private fun computeScreenSize(wm: WindowManager): Pair<Int, Int> {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val b = wm.maximumWindowMetrics.bounds
             val longSide = maxOf(b.width(), b.height())
             val shortSide = minOf(b.width(), b.height())
-            @Suppress("DEPRECATION")
-            val rot = wm.defaultDisplay.rotation
+            // Application context 的 display 跟系统全局配置走（不随 Activity 冻结），
+            // 比 Activity 侧的 defaultDisplay.rotation 更可靠。
+            val sysCtx = appContext ?: return fallbackSize(wm, longSide, shortSide)
+            val rot = sysCtx.display?.rotation ?: return fallbackSize(wm, longSide, shortSide)
             return if (rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270) {
                 longSide to shortSide
             } else {
                 shortSide to longSide
             }
         }
+        val dm = (appContext ?: return (0 to 0)).resources.displayMetrics
         return dm.widthPixels to dm.heightPixels
+    }
+
+    private fun fallbackSize(wm: WindowManager, longSide: Int, shortSide: Int): Pair<Int, Int> {
+        @Suppress("DEPRECATION")
+        val rot = wm.defaultDisplay.rotation
+        return if (rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270) {
+            longSide to shortSide
+        } else {
+            shortSide to longSide
+        }
     }
 
     fun updatePosition(x: Int, y: Int) {
@@ -117,9 +176,11 @@ object PiPFloatManager {
     ): Boolean {
         if (floatView != null) return true
         this.listener = listener
+        appContext = context.applicationContext
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
             ?: return false
         windowManager = wm
+        ensureDisplayListener(wm)
 
         val dm = context.resources.displayMetrics
         // 真实屏幕尺寸先算（maximumWindowMetrics + rotation，不受 Activity 配置滞后影响）
@@ -165,7 +226,8 @@ object PiPFloatManager {
             view.post {
                 val loc = IntArray(2)
                 view.getLocationOnScreen(loc)
-                DiagLog.i("PIP", "float placed req=${params.x},${params.y} actual=${loc[0]},${loc[1]} size=${view.width}x${view.height} screen=${screenW}x$screenH rot=${wm.defaultDisplay.rotation}")
+                val sysRot = appContext?.display?.rotation ?: -1
+                DiagLog.i("PIP", "float placed req=${params.x},${params.y} actual=${loc[0]},${loc[1]} size=${view.width}x${view.height} screen=${screenW}x$screenH sysRot=$sysRot")
             }
         } catch (t: Throwable) {
             AppLog.e("PiPFloat", t)
