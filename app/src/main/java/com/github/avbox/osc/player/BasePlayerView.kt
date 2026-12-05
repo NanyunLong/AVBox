@@ -621,14 +621,14 @@ open class BasePlayerView @JvmOverloads constructor(
         }
     }
 
-    private var lastVideoRect: IntArray? = null
+    protected var lastVideoRect: IntArray? = null
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         notifyVideoRect()
     }
 
-    private fun notifyVideoRect() {
+    protected fun notifyVideoRect() {
         val view = activeRenderView?.getView() ?: return
         notifyVideoRect(view.left, view.top, view.width, view.height)
     }

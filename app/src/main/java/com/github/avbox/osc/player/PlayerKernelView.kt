@@ -162,6 +162,17 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
         }
         // 挂回后按宿主配置恢复缩放模式（悬浮窗期间可能被改成 MATCH_PARENT）
         activeRenderView?.setScaleType(currentScaleType)
+        // 强制重新 measure/layout：reparent 后视图可能带着悬浮窗的测量缓存，
+        // 不重测就会按旧尺寸渲染 → 画面裁切/偏移
+        view.requestLayout()
+        view.invalidate()
+        playerFrame.requestLayout()
+        playerFrame.invalidate()
+        view.post {
+            // 清矩形缓存确保重新通知（悬浮窗尺寸与播放页不同）
+            lastVideoRect = null
+            notifyVideoRect()
+        }
     }
 
     override fun factoryRenderType(): Int =
