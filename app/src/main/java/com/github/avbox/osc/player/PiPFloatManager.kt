@@ -222,18 +222,39 @@ object PiPFloatManager {
                     setOnClickListener { onClick() }
                 }
 
-            pauseBtn = mk(R.drawable.player_ic_play, 34f) { manager.listener?.onPauseToggle() }
+            pauseBtn = mk(R.drawable.player_ic_pause, 40f) { manager.listener?.onPauseToggle() }
             controlsBar = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                addView(mk(R.drawable.player_ic_replay_10, 26f) { manager.listener?.onSeek(-10) })
+                addView(mk(R.drawable.player_ic_prev, 32f) { manager.listener?.onPrevEpisode() })
                 addView(pauseBtn)
-                addView(mk(R.drawable.player_ic_forward_10, 26f) { manager.listener?.onSeek(10) })
-                addView(mk(R.drawable.player_ic_prev, 26f) { manager.listener?.onPrevEpisode() })
-                addView(mk(R.drawable.player_ic_next, 26f) { manager.listener?.onNextEpisode() })
-                addView(mk(R.drawable.ic_player_rotate, 26f) { manager.listener?.onExpand() })
+                addView(mk(R.drawable.player_ic_next, 32f) { manager.listener?.onNextEpisode() })
+            }
+            // 快退/快进放底部两角（参考图布局）
+            val rewindBtn = mk(R.drawable.player_ic_replay_10, 26f) { manager.listener?.onSeek(-10) }
+            val forwardBtn = mk(R.drawable.player_ic_forward_10, 26f) { manager.listener?.onSeek(10) }
+            controlsOverlay.addView(rewindBtn, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.START
+            ).apply { leftMargin = dp(8f); bottomMargin = dp(6f) })
+            controlsOverlay.addView(forwardBtn, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply { rightMargin = dp(8f); bottomMargin = dp(6f) })
+            // 返回播放页/关闭放顶部右侧（参考图布局）
+            val topBar = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(mk(R.drawable.ic_play_scale, 26f) { manager.listener?.onExpand() })
                 addView(mk(R.drawable.player_ic_close, 26f) { manager.listener?.onClose() })
             }
+            controlsOverlay.addView(topBar, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply { topMargin = dp(4f); rightMargin = dp(6f) })
             controlsOverlay.addView(controlsBar, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -268,9 +289,11 @@ object PiPFloatManager {
 
         fun setRenderView(view: View) {
             renderView = view
-            // 画面自适应：悬浮窗内强制 DEFAULT（等比 fit），避免播放页的 crop/match 设置导致放大裁切
+            // 画面自适应：悬浮窗内强制 MATCH_PARENT——buffer 是视频原始尺寸，
+            // TextureView 把 buffer 拉伸到视图尺寸；窗口已按视频比例定尺寸，故无变形无裁切。
+            // （DEFAULT fit 会按视图尺寸算 buffer 导致内容被裁切显示）
             (view as? com.github.avbox.osc.player.host.PlayerRenderView)?.setScaleType(
-                com.github.avbox.osc.player.host.RenderMeasure.SCALE_DEFAULT
+                com.github.avbox.osc.player.host.RenderMeasure.SCALE_MATCH_PARENT
             )
             renderSlot.addView(
                 view,
@@ -292,8 +315,9 @@ object PiPFloatManager {
         }
 
         fun syncPauseIcon(isPaused: Boolean) {
+            // 播放中显示暂停图标（点击可暂停），暂停时显示播放图标（点击可继续）
             pauseBtn.setImageResource(
-                if (isPaused) R.drawable.player_ic_pause else R.drawable.player_ic_play
+                if (isPaused) R.drawable.player_ic_play else R.drawable.player_ic_pause
             )
         }
 
@@ -332,6 +356,12 @@ object PiPFloatManager {
             card.layout(shadowMargin, shadowMargin, w - shadowMargin, h - shadowMargin)
         }
 
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            // 双指一律拦截到 ViewGroup 处理缩放；单指在控件可见时交给按钮
+            if (ev.pointerCount >= 2) return true
+            return controlsVisible
+        }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
             handleGesture(event)
             return true
@@ -357,6 +387,16 @@ object PiPFloatManager {
                         downRawX = event.rawX
                         downRawY = event.rawY
                         moved = false
+                    }
+                }
+
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    // 第二指落下：初始化缩放基准（ACTION_DOWN 时只有单指，不会进双指分支）
+                    if (event.pointerCount >= 2) {
+                        initDist = pointerDistance(event)
+                        initWidth = layoutParamsCopy()?.width ?: 0
+                        initHeight = layoutParamsCopy()?.height ?: 0
+                        moved = true // 防止缩放结束抬手误判单击
                     }
                 }
 
