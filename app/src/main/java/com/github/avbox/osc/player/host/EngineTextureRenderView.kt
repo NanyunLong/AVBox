@@ -171,5 +171,12 @@ class EngineTextureRenderView(
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = false
 
-    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+        // 兜底：TextureView 可能在建层/布局后异步把 defaultBufferSize 改回视图尺寸，
+        // 导致解码帧（视频原生尺寸）塞进小 buffer 只显示左上角 → 画面裁切。
+        // 每帧检查，发现被改回就重设（setDefaultBufferSize 幂等，开销极小）。
+        if (outputWidth > 0 && outputHeight > 0 && surface === texture) {
+            surface.setDefaultBufferSize(outputWidth, outputHeight)
+        }
+    }
 }
