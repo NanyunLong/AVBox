@@ -63,9 +63,13 @@ jobs:
 
           # --licenses 在无待接受许可时会因管道 broken pipe 返回非 0,故忽略其结果
           yes 2>/dev/null | sdkmanager --licenses > /dev/null 2>&1 || true
-          ARGS=("$PLATFORM" "$NDK")
-          [ -n "$BUILD_TOOLS" ] && ARGS+=("$BUILD_TOOLS")
-          sdkmanager "${ARGS[@]}"
+          sdkmanager "$PLATFORM" "$NDK"
+          # build-tools 新版(如 38.0.0)列得出装不上，逐个候选回退；全失败则交给 AGP 自下载
+          for bt in "$BUILD_TOOLS" "build-tools;37.0.0" "build-tools;36.0.0"; do
+            [ -n "$bt" ] || continue
+            if sdkmanager "$bt" 2>/dev/null; then echo "build-tools installed: $bt"; break; fi
+            echo "::warning::build-tools $bt 安装失败，回退下一个候选"
+          done
 
           test -d "$SDK_ROOT/platforms/${PLATFORM#platforms;}" \
             || { echo "::error::$PLATFORM 未安装"; exit 1; }

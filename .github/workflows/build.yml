@@ -48,9 +48,13 @@ jobs:
           [ -n "$PLATFORM" ] || { echo "::error::no android-37"; exit 1; }
           [ -n "$NDK" ] || { echo "::error::no ndk 27.2"; exit 1; }
           yes 2>/dev/null | sdkmanager --licenses > /dev/null 2>&1 || true
-          ARGS=("$PLATFORM" "$NDK")
-          [ -n "$BUILD_TOOLS" ] && ARGS+=("$BUILD_TOOLS")
-          sdkmanager "${ARGS[@]}"
+          sdkmanager "$PLATFORM" "$NDK"
+          # build-tools 新版(如 38.0.0)列得出装不上，逐个候选回退；全失败则交给 AGP 自下载
+          for bt in "$BUILD_TOOLS" "build-tools;37.0.0" "build-tools;36.0.0"; do
+            [ -n "$bt" ] || continue
+            if sdkmanager "$bt" 2>/dev/null; then echo "build-tools installed: $bt"; break; fi
+            echo "::warning::build-tools $bt 安装失败，回退下一个候选"
+          done
 
       - name: Verify signing material
         run: |
