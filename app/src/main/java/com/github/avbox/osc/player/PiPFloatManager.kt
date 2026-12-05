@@ -93,7 +93,7 @@ object PiPFloatManager {
 
         val dm = context.resources.displayMetrics
         // 窗口宽基于屏幕短边：横屏时 widthPixels 是长边(2448)，直接用会建出超宽大窗；
-        // 短边(1080)横竖屏一致，小窗大小不随方向变。位置/边界仍用 dm（与旧版一致）。
+        // 短边(1080)横竖屏一致，小窗大小不随方向变。
         val shortSide = minOf(dm.widthPixels, dm.heightPixels)
         val w = (shortSide * 0.62f).toInt()
         // 按视频真实比例定高（竖屏视频也适配），未知时退回 16:9。
@@ -103,6 +103,17 @@ object PiPFloatManager {
         val maxH = maxOf((dm.heightPixels * 0.5f).toInt(), minH)
         val h = (w * ratio).roundToInt().coerceIn(minH, maxH)
 
+        // 初始位置用 Activity display 的实时尺寸（home 后 resources.displayMetrics
+        // 可能冻结在横屏值，x/y 按错误方向算会超右缘/偏上半屏）。context 是 Activity
+        // （visual context），.display 安全；拿不到时回退 dm。
+        val posDm = android.util.DisplayMetrics()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            context.display?.getRealMetrics(posDm)
+        }
+        val posW = if (posDm.widthPixels > 0) posDm.widthPixels else dm.widthPixels
+        val posH = if (posDm.heightPixels > 0) posDm.heightPixels else dm.heightPixels
+
         val params = WindowManager.LayoutParams().apply {
             type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -111,15 +122,18 @@ object PiPFloatManager {
                 WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
             }
             flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
             format = PixelFormat.RGBA_8888
             gravity = Gravity.TOP or Gravity.START
             width = w
             height = h
-            x = ((dm.widthPixels - w) / 2)
-            y = ((dm.heightPixels * 0.62f) - h / 2f).roundToInt()
+            x = ((posW - w) / 2)
+            y = ((posH * 0.62f) - h / 2f).roundToInt()
         }
         layoutParams = params
+        DiagLog.i("PIP", "float size ${w}x$h dm=${dm.widthPixels}x${dm.heightPixels} pos=${posW}x$posH video=${videoW}x$videoH")
 
         val view = FloatWindowView(context, this)
         // reparent：从 playerFrame 摘下，挂进悬浮窗渲染槽
@@ -198,8 +212,26 @@ object PiPFloatManager {
         private val pauseBtn: ImageButton
         private val controlsBar: LinearLayout
 
-        val maxX: Int get() = (resources.displayMetrics.widthPixels - measuredWidth).coerceAtLeast(0)
-        val maxY: Int get() = (resources.displayMetrics.heightPixels - measuredHeight).coerceAtLeast(0)
+        // 拖动边界用「视图所在窗口」的实时屏幕尺寸：view.context 是 Activity（visual context），
+        // 其 display 跟窗口系统走；home 后 resources.displayMetrics 可能冻结在横屏配置
+        // （heightPixels=1080 但桌面已竖屏 2448），导致 maxY 算小、只能上半屏拖。
+        // 不用 Application context（非 visual，.display 会抛异常）。
+        private val liveScreen: android.graphics.Point
+            get() {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val d = context.display
+                    if (d != null) {
+                        val m = android.util.DisplayMetrics()
+                        @Suppress("DEPRECATION")
+                        d.getRealMetrics(m)
+                        return android.graphics.Point(m.widthPixels, m.heightPixels)
+                    }
+                }
+                val dm = resources.displayMetrics
+                return android.graphics.Point(dm.widthPixels, dm.heightPixels)
+            }
+        val maxX: Int get() = (liveScreen.x - measuredWidth).coerceAtLeast(0)
+        val maxY: Int get() = (liveScreen.y - measuredHeight).coerceAtLeast(0)
 
         private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
         private val mainHandler = Handler(Looper.getMainLooper())
