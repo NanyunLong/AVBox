@@ -145,6 +145,8 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
         if (view.parent is ViewGroup) {
             (view.parent as ViewGroup).removeView(view)
         }
+        // 摘出后清矩形缓存：悬浮窗尺寸与播放页不同，回挂时必须重新通知
+        lastVideoRect = null
         return view
     }
 
@@ -177,6 +179,9 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
             // 不重推视频原生尺寸并重建面，解码帧就按小缓冲渲染 → 放大回播放页画面被裁切。
             pushRenderOutputResolution()
             (renderView() as? com.github.avbox.osc.player.host.TextureRenderHost)?.refreshSurface()
+            // 暂停态回挂：attach 时 coverVideoFrame 盖了黑罩，但暂停没有新帧触发
+            // showVideoFrame，黑罩会一直盖住画面。这里主动揭开。
+            hideVideoFrameCover()
         }
     }
 
