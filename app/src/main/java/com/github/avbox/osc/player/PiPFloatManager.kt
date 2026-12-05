@@ -52,6 +52,27 @@ object PiPFloatManager {
 
     private var lastDragLogMs = 0L
 
+    /**
+     * 真实屏幕宽高：maximumWindowMetrics 给与方向无关的物理面板尺寸，
+     * defaultDisplay.rotation 给当前真实旋转（窗口系统侧，不受 Activity 配置滞后影响）。
+     * rotation 为 90/270 时宽高互换。这样横屏 home 回竖屏桌面时不会拿到滞后的横屏尺寸。
+     */
+    internal fun realScreenSize(wm: WindowManager, dm: android.util.DisplayMetrics): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = wm.maximumWindowMetrics.bounds
+            val longSide = maxOf(b.width(), b.height())
+            val shortSide = minOf(b.width(), b.height())
+            @Suppress("DEPRECATION")
+            val rot = wm.defaultDisplay.rotation
+            return if (rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270) {
+                longSide to shortSide
+            } else {
+                shortSide to longSide
+            }
+        }
+        return dm.widthPixels to dm.heightPixels
+    }
+
     fun updatePosition(x: Int, y: Int) {
         val params = layoutParams ?: return
         val view = floatView ?: return
@@ -112,15 +133,11 @@ object PiPFloatManager {
         val maxH = maxOf((shortSide * 0.5f).toInt(), minH)
         val h = (w * ratio).roundToInt().coerceIn(minH, maxH)
 
-        // 真实屏幕尺寸：home 后 Activity 的 displayMetrics 可能停留在横屏配置，
-        // 而实际屏幕已是竖屏桌面 → 初始 y / 拖动 maxY 按错误高度算，表现为只能在上半屏拖。
-        // 用 WindowManager.currentWindowMetrics 取窗口系统眼里的实时屏幕尺寸。
-        val (screenW, screenH) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = wm.currentWindowMetrics.bounds
-            b.width() to b.height()
-        } else {
-            dm.widthPixels to dm.heightPixels
-        }
+        // 真实屏幕尺寸：home 后 Activity 的 displayMetrics / currentWindowMetrics 都可能
+        // 停留在横屏配置（2448x1080），而实际桌面已是竖屏（1080x2448）→ 初始 x/y 和拖动
+        // maxX/maxY 全按错误方向算（表现为超出右边缘 + 只能上半屏拖）。
+        // 用 maximumWindowMetrics（物理面板最大尺寸，与方向无关）+ 当前 rotation 推导真实宽高。
+        val (screenW, screenH) = realScreenSize(wm, dm)
         val params = WindowManager.LayoutParams().apply {
             type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -218,20 +235,16 @@ object PiPFloatManager {
         private val pauseBtn: ImageButton
         private val controlsBar: LinearLayout
 
-        // 拖动边界用 WindowManager 的真实屏幕尺寸（currentWindowMetrics），
-        // 不用 resources.displayMetrics——后者跟随 Activity 配置，home 后可能
-        // 停留在竖屏值（heightPixels=2448 但实际横屏只有 1080），导致 maxY 算错、
-        // 窗口被 coerceIn 钳到错误范围（表现为只能在上半屏拖）。
+        // 拖动边界用真实屏幕尺寸（maximumWindowMetrics + rotation 推导），
+        // 不用 resources.displayMetrics / currentWindowMetrics——两者都跟随 Activity 配置，
+        // home 后可能停留在横屏值（2448x1080 但实际竖屏 1080x2448），导致 maxX/maxY 算错
+        // （表现为超出右边缘 + 只能在上半屏拖）。
         private val realScreenSize: android.graphics.Point
             get() {
                 val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
-                    val b = wm.currentWindowMetrics.bounds
-                    android.graphics.Point(b.width(), b.height())
-                } else {
-                    val dm = resources.displayMetrics
-                    android.graphics.Point(dm.widthPixels, dm.heightPixels)
-                }
+                    ?: return android.graphics.Point(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+                val (w, h) = manager.realScreenSize(wm, resources.displayMetrics)
+                return android.graphics.Point(w, h)
             }
         val maxX: Int get() = (realScreenSize.x - measuredWidth).coerceAtLeast(0)
         val maxY: Int get() = (realScreenSize.y - measuredHeight).coerceAtLeast(0)
